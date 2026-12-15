@@ -150,12 +150,14 @@
           <button id="authorBtn-me" onclick="window.setAuthor('me')" class="press-effect px-3 py-1 rounded-full text-[12px] font-bold transition-colors bg-carrot text-white">창수</button>
           <button id="authorBtn-spouse" onclick="window.setAuthor('spouse')" class="press-effect px-3 py-1 rounded-full text-[12px] font-bold transition-colors text-toss-sub">연우</button>
         </div>
+
         <!-- 공유 / QR 버튼 -->
         <button onclick="window.openShareModal('share')" class="press-effect w-9 h-9 rounded-full bg-white border border-toss-border flex items-center justify-center text-toss-sub hover:text-toss-text shadow-sm" aria-label="공유하기">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"/>
           </svg>
         </button>
+
         <!-- 설정 버튼 -->
         <button onclick="window.openSettingsModal()" class="press-effect w-9 h-9 rounded-full bg-white border border-toss-border flex items-center justify-center text-toss-sub hover:text-toss-text shadow-sm" aria-label="설정">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -250,6 +252,8 @@
      * 아래 CUSTOM_FIREBASE_CONFIG 객체에 본인의 Firebase 프로젝트 설정값을
      * 붙여넣으면 창수 & 연우 스마트폰에서 실시간으로 데이터가 동기화됩니다.
      * ===================================================================== */
+    const CUSTOM_FIREBASE_CONFIG = null;
+    /* 예시:
     const CUSTOM_FIREBASE_CONFIG = {
   apiKey: "AIzaSyDT1rU24Xoq9r6T43mTF3Dou60-9KESt9w",
   authDomain: "b-familylog.firebaseapp.com",
@@ -257,15 +261,6 @@
   storageBucket: "b-familylog.firebasestorage.app",
   messagingSenderId: "880931368214",
   appId: "1:880931368214:web:d19761c63cc8ef56f0b437"
-};
-    /* 예시:
-    const CUSTOM_FIREBASE_CONFIG = {
-      apiKey: "AIzaSy...",
-      authDomain: "nyanglog-xxxx.firebaseapp.com",
-      projectId: "nyanglog-xxxx",
-      storageBucket: "nyanglog-xxxx.appspot.com",
-      messagingSenderId: "123456789",
-      appId: "1:123456789:web:abcdef"
     };
     */
 
@@ -577,6 +572,11 @@
         renderAll();
         return;
       }
+
+      // Firebase 연결 대기 중에도 첫 화면이 비지 않도록 즉시 렌더링
+      syncDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+      syncText.textContent = '연결 중...';
+      renderAll();
 
       try {
         const app = initializeApp(firebaseConfig);
@@ -1270,7 +1270,8 @@
           </div>
           <span class="text-[13px] font-bold text-toss-blue bg-toss-blueLight px-3.5 py-2 rounded-full">결산 보기</span>
         </section>
-                <!-- 앱 QR 보기 & 공유하기 버튼 -->
+
+        <!-- 앱 QR 보기 & 공유하기 버튼 -->
         <section class="grid grid-cols-2 gap-2.5">
           <button onclick="window.openShareModal('qr')" class="press-effect bg-white rounded-[22px] p-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-center gap-2 text-toss-text">
             <span class="w-8 h-8 rounded-xl bg-toss-bg flex items-center justify-center text-[16px]">📱</span>
@@ -1281,126 +1282,136 @@
             <span class="text-[14px] font-bold">공유하기</span>
           </button>
         </section>
-
       `;
     }
 
-    // ==================== 2. 캘린더 탭 ====================
+    // ==================== 2. 캘린더 탭 (일정 · 특이사항) ====================
     function renderCalendarView() {
-      const y = state.calYear;
-      const m = state.calMonth;
-      const firstDay = new Date(y, m, 1).getDay();
-      const lastDate = new Date(y, m + 1, 0).getDate();
+      const year = state.calYear;
+      const month = state.calMonth; // 0 ~ 11
       const todayStr = getTodayStr();
+      const firstDayIdx = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
 
       // 날짜별 이벤트 매핑
       const eventsByDate = {};
       state.events.forEach(ev => {
+        if (!ev.date) return;
         if (!eventsByDate[ev.date]) eventsByDate[ev.date] = [];
         eventsByDate[ev.date].push(ev);
       });
 
       const dayHeaders = ['일', '월', '화', '수', '목', '금', '토'].map((d, idx) => `
-        <div class="text-center text-[11px] font-semibold pb-2 ${idx === 0 ? 'text-red-400' : (idx === 6 ? 'text-toss-blue' : 'text-toss-sub')}">${d}</div>
+        <div class="text-center text-[11px] font-bold py-1 ${idx === 0 ? 'text-red-400' : (idx === 6 ? 'text-toss-blue' : 'text-toss-sub')}">${d}</div>
       `).join('');
 
       let cellsHtml = '';
-      for (let i = 0; i < firstDay; i++) {
+      for (let i = 0; i < firstDayIdx; i++) {
         cellsHtml += `<div class="h-12"></div>`;
       }
 
-      for (let d = 1; d <= lastDate; d++) {
-        const dtStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const dayEvts = eventsByDate[dtStr] || [];
-        const isSelected = dtStr === state.selectedDate;
-        const isToday = dtStr === todayStr;
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isSelected = state.selectedDate === dateStr;
+        const isToday = todayStr === dateStr;
+        const dayEvents = eventsByDate[dateStr] || [];
 
-        // 해당 날짜에 등장하는 고양이 컬러 도트 (최대 4개)
+        // 해당 날짜 일정에 포함된 고양이 컬러 도트 수집
         const dotColors = [];
-        dayEvts.forEach(ev => {
+        dayEvents.forEach(ev => {
           (ev.catIds || []).forEach(cid => {
-            const c = getCatById(cid);
-            if (c && !dotColors.includes(c.color)) dotColors.push(c.color);
+            const cat = getCatById(cid);
+            if (cat && !dotColors.includes(cat.color)) dotColors.push(cat.color);
           });
         });
 
-        const dotsHtml = dotColors.slice(0, 4).map(col => `
-          <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${col};"></span>
+        const dotsHtml = dotColors.slice(0, 4).map(hex => `
+          <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${isSelected ? '#FFFFFF' : hex};"></span>
         `).join('');
 
         cellsHtml += `
-          <button onclick="window.selectCalDate('${dtStr}')"
-                  class="press-effect h-12 rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors
-                         ${isSelected ? 'bg-[#191F28] text-white' : (isToday ? 'bg-carrot-light text-carrot font-bold' : 'text-toss-text hover:bg-toss-bg')}">
-            <span class="text-[13px] ${isSelected || isToday ? 'font-bold' : 'font-medium'} leading-none">${d}</span>
-            <div class="flex items-center gap-0.5 h-1.5">${dotsHtml}</div>
+          <button type="button" onclick="window.selectCalDate('${dateStr}')"
+                  class="press-effect h-12 rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors ${isSelected ? 'bg-[#191F28] text-white shadow-sm' : (isToday ? 'bg-carrot-light text-carrot font-extrabold' : 'text-toss-text hover:bg-toss-bg')}">
+            <span class="text-[13px] ${isSelected || isToday ? 'font-bold' : 'font-semibold'} leading-none">${day}</span>
+            <div class="flex items-center justify-center gap-0.5 h-1.5">${dotsHtml}</div>
           </button>
         `;
       }
 
+      // 선택된 날짜의 일정 목록
       const selectedEvents = (eventsByDate[state.selectedDate] || [])
         .slice()
         .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
 
       const eventListHtml = selectedEvents.length ? selectedEvents.map(ev => {
         const et = EVENT_TYPES[ev.type] || EVENT_TYPES.note;
-        const isMedicalLinked = !!ev.linkedMedicalId;
+        const isLinkedMed = !!ev.linkedMedicalId;
+        const strikeClass = ev.completed && !isLinkedMed ? 'line-through text-toss-sub' : 'text-toss-text';
+
         return `
-          <div class="bg-white rounded-[20px] p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-start gap-3">
-            <button onclick="window.toggleEventDone('${ev.id}')"
-                    class="press-effect mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors
-                           ${ev.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-300 bg-white'}">
+          <div class="bg-white rounded-[22px] p-4 shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex items-start gap-3">
+            <button type="button" onclick="window.toggleEventDone('${ev.id}')"
+                    class="press-effect mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${ev.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-300 bg-white'}"
+                    aria-label="완료 토글">
               ${ev.completed ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
             </button>
-            <div onclick="window.openEventModal('${ev.id}')" class="flex-1 min-w-0 cursor-pointer">
-              <div class="flex items-center gap-1.5 flex-wrap mb-1">
+
+            <div onclick="window.openEventModal('${ev.id}')" class="cursor-pointer flex-1 min-w-0 space-y-1.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-bold" style="background-color: ${et.bg}; color: ${et.color};">${et.emoji} ${et.label}</span>
-                ${isMedicalLinked ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">진료연동</span>` : ''}
+                ${isLinkedMed ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">진료연동</span>` : ''}
                 ${ev.time ? `<span class="text-[12px] font-semibold text-toss-sub">${esc(ev.time)}</span>` : ''}
-                <span class="text-[11px] text-toss-muted ml-auto">by ${esc(ev.author || state.settings.meName)}</span>
+                <span class="text-[11px] text-toss-muted">by ${esc(ev.author || state.settings.meName)}</span>
               </div>
-              <p class="text-[15px] font-bold ${ev.completed && !isMedicalLinked ? 'line-through text-toss-muted' : 'text-toss-text'}">${esc(ev.title)}</p>
-              ${ev.memo ? `<p class="text-[13px] text-toss-sub mt-1 leading-relaxed">${esc(ev.memo)}</p>` : ''}
-              <div class="flex items-center gap-1 flex-wrap mt-2">
+
+              <p class="text-[15px] font-bold leading-snug ${strikeClass}">${esc(ev.title)}</p>
+
+              <div class="flex items-center gap-1 flex-wrap">
                 ${renderCatChips(ev.catIds)}
               </div>
+
+              ${ev.memo ? `<p class="text-[12px] text-toss-sub bg-toss-bg rounded-xl px-3 py-2 leading-relaxed">${esc(ev.memo)}</p>` : ''}
             </div>
           </div>
         `;
       }).join('') : `
-        <div class="bg-white rounded-[20px] py-10 px-4 text-center">
-          <p class="text-[14px] font-semibold text-toss-sub mb-1">등록된 일정이나 특이사항이 없어요</p>
-          <p class="text-[12px] text-toss-muted">우측 상단 버튼으로 일정을 추가해 보세요</p>
+        <div class="bg-white rounded-[22px] py-10 px-4 text-center">
+          <p class="text-[14px] font-semibold text-toss-sub mb-1">선택한 날짜에 등록된 일정이 없어요</p>
+          <p class="text-[12px] text-toss-muted">우측 상단 [+ 일정 추가]로 병원·케어·특이사항을 기록해 보세요</p>
         </div>
       `;
 
       return `
-        <!-- 월간 달력 카드 -->
+        <!-- 월간 캘린더 카드 -->
         <section class="bg-white rounded-[24px] p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-          <div class="flex items-center justify-between mb-4">
-            <div class="flex items-center gap-2">
-              <button onclick="window.changeCalMonth(-1)" class="press-effect w-8 h-8 rounded-full bg-toss-bg flex items-center justify-center text-toss-text">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="window.changeCalMonth(-1)" class="press-effect w-8 h-8 rounded-full bg-toss-bg flex items-center justify-center text-toss-text">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
               </button>
-              <h2 class="text-[17px] font-bold text-toss-text">${y}년 ${m + 1}월</h2>
-              <button onclick="window.changeCalMonth(1)" class="press-effect w-8 h-8 rounded-full bg-toss-bg flex items-center justify-center text-toss-text">
+              <span class="text-[16px] font-extrabold text-toss-text px-1">${year}년 ${month + 1}월</span>
+              <button type="button" onclick="window.changeCalMonth(1)" class="press-effect w-8 h-8 rounded-full bg-toss-bg flex items-center justify-center text-toss-text">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
               </button>
             </div>
-            <button onclick="window.goTodayCal()" class="press-effect px-3 py-1.5 rounded-full bg-toss-bg text-[12px] font-bold text-toss-text">오늘</button>
+            <button type="button" onclick="window.goTodayCal()" class="press-effect px-3 py-1 rounded-full bg-toss-bg text-[12px] font-bold text-toss-sub">오늘</button>
           </div>
 
-          <div class="grid grid-cols-7">${dayHeaders}</div>
+          <div class="grid grid-cols-7 mb-1">${dayHeaders}</div>
           <div class="grid grid-cols-7 gap-y-1">${cellsHtml}</div>
         </section>
 
-        <!-- 선택한 날짜 일정 리스트 -->
+        <!-- 선택 날짜 타임라인 헤더 -->
         <section class="space-y-2.5">
           <div class="flex items-center justify-between px-1">
-            <h3 class="text-[16px] font-bold text-toss-text">${formatDateKorean(state.selectedDate)}</h3>
-            <button onclick="window.openEventModal()" class="press-effect px-3.5 py-2 rounded-full bg-carrot text-white text-[13px] font-bold shadow-sm">+ 일정 추가</button>
+            <div>
+              <h3 class="text-[16px] font-bold text-toss-text">${formatDateKorean(state.selectedDate)}</h3>
+              <p class="text-[12px] text-toss-sub">등록된 일정 ${selectedEvents.length}건</p>
+            </div>
+            <button type="button" onclick="window.openEventModal()" class="press-effect px-3.5 py-2 rounded-2xl bg-carrot text-white text-[13px] font-bold shadow-sm">+ 일정 추가</button>
           </div>
-          ${eventListHtml}
+
+          <div class="space-y-2.5">${eventListHtml}</div>
         </section>
       `;
     }
@@ -3778,6 +3789,15 @@
         </form>
 
         <div class="mt-4 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="window.openShareModal('qr')" class="press-effect py-3 px-3 rounded-2xl bg-toss-bg text-toss-text font-bold text-[13px] flex items-center justify-center gap-1.5">
+              <span>📱</span><span>QR 보기</span>
+            </button>
+            <button onclick="window.openShareModal('share')" class="press-effect py-3 px-3 rounded-2xl bg-carrot-light text-carrot font-bold text-[13px] flex items-center justify-center gap-1.5">
+              <span>🔗</span><span>앱 공유하기</span>
+            </button>
+          </div>
+
           <button onclick="window.openExportModal('both')" class="press-effect w-full py-3.5 px-4 rounded-2xl bg-emerald-50 text-emerald-700 font-bold text-[14px] flex items-center justify-between">
             <span>📊 엑셀 / CSV 결산 데이터 내보내기</span>
             <span>→</span>
@@ -3791,7 +3811,36 @@
           ${!state.isCloudSynced ? `
             <button onclick="window.resetLocalDemoData()" class="press-effect w-full py-3 rounded-2xl bg-red-50 text-red-500 font-bold text-[13px]">로컬 샘플 데이터 초기화</button>
           ` : ''}
-  // ==================== 모달 7: QR 보기 & 앱 공유하기 (오류 수정 완료) ====================
+        </div>
+      `);
+    };
+
+    window.saveSettingsForm = async function(e) {
+      e.preventDefault();
+      const meName = document.getElementById('setMeName').value.trim() || '창수';
+      const spouseName = document.getElementById('setSpouseName').value.trim() || '연우';
+      await saveCoupleSettings({ meName, spouseName });
+      window.closeSheet();
+      showToast('양육자 이름을 저장했어요');
+    };
+
+    window.resetLocalDemoData = function() {
+      showConfirm('데이터 초기화', '로컬에 저장된 모든 기록을 초기 샘플 상태로 되돌릴까요?', () => {
+        try { localStorage.removeItem(LOCAL_STORAGE_KEY); } catch (e) {}
+        const def = getDefaultData();
+        state.settings = def.settings;
+        state.cats = def.cats;
+        state.events = def.events;
+        state.medical = def.medical;
+        state.expenses = def.expenses;
+        updateHeaderAuthorUI();
+        renderAll();
+        window.closeSheet();
+        showToast('초기 샘플 데이터로 복원했어요');
+      }, '초기화');
+    };
+
+    // ==================== 모달 7: QR 보기 & 앱 공유하기 (오류 수정 완료) ====================
     let shareModalTab = 'share'; // 'share' | 'qr'
     const SHARE_URL_STORAGE_KEY = 'nyanglog_custom_share_url';
 
@@ -3827,7 +3876,7 @@
       return '';
     }
 
-    // 클릭 즉시 동작하는 동기식 복사 (아이폰 Safari, 안드로이드, PWA, 인앱 브라우저 호환)
+    // 클릭 즉시 동작하는 동기식 복사 (아이폰 Safari, 안드로이드, PWA 호환)
     function copyTextSync(text) {
       if (!text) return false;
       const ta = document.createElement('textarea');
@@ -3873,6 +3922,11 @@
         try { input.setSelectionRange(0, input.value.length); } catch (e) {}
       }
     }
+
+    window.handleQrImgError = function(imgEl) {
+      if (!imgEl || !imgEl.parentElement) return;
+      imgEl.parentElement.innerHTML = '<div class="w-52 h-52 flex items-center justify-center text-[13px] text-toss-sub leading-relaxed">QR 이미지를 불러오지 못했어요.<br/>아래 링크 복사를 이용해 주세요.</div>';
+    };
 
     window.openShareModal = function(mode = 'share') {
       shareModalTab = mode === 'qr' ? 'qr' : 'share';
@@ -3950,7 +4004,7 @@
             <div class="p-4 bg-white rounded-[24px] border-2 border-toss-bg shadow-sm inline-flex items-center justify-center">
               <img src="${qrImgUrl}" alt="냥로그 QR 코드"
                    class="w-52 h-52 rounded-xl object-contain"
-                   onerror="this.parentElement.innerHTML='<div class=\\'w-52 h-52 flex items-center justify-center text-[13px] text-toss-sub\\'>QR 이미지를 불러오지 못했어요.<br/>아래 링크 복사를 이용해 주세요.</div>'" />
+                   onerror="window.handleQrImgError(this)" />
             </div>
             <div>
               <p class="text-[15px] font-bold text-toss-text">스마트폰 카메라로 QR을 스캔하세요</p>
@@ -4113,7 +4167,7 @@
       }
     };
 
-    // 3) 이메일 공유 (앱 재시작 방지: window.location.href 대신 <a target="_blank"> 사용)
+    // 3) 이메일 공유 (앱 재시작 방지: <a target="_blank"> 방식 사용)
     window.shareViaEmail = function() {
       const { url, emailSubject, emailBody } = getShareMessageData();
       if (!isValidWebUrl(url)) {
