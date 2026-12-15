@@ -7,6 +7,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="냥로그" />
   <meta name="theme-color" content="#F2F4F6" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="./icon.svg" />
   <title>냥로그 (NyangLog) - 우리집 냥이 4마리 관리</title>
 
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
@@ -46,15 +51,33 @@
     * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
     html, body {
       margin: 0; padding: 0;
-      background-color: #E5E8EB; color: #191F28;
+      width: 100%; min-height: 100dvh;
+      background-color: #F2F4F6; color: #191F28;
       font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
       overscroll-behavior-y: none;
+      -webkit-overflow-scrolling: touch;
     }
     .app-shell {
-      max-width: 480px; min-height: 100dvh; margin: 0 auto;
+      width: 100%; max-width: 100%; min-height: 100dvh; margin: 0 auto;
       background-color: #F2F4F6; position: relative;
-      box-shadow: 0 0 40px rgba(0, 0, 0, 0.06);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
       padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+    /* 모바일 & 설치된 앱(standalone)에서는 하단바와 팝업도 화면 가로 100% 꽉 채우기 */
+    nav.fixed, #bottomSheetPanel {
+      max-width: 100% !important;
+    }
+    /* PC·태블릿 넓은 화면(769px 이상)에서만 중앙 480px 앱 프레임 유지 */
+    @media (min-width: 769px) {
+      html, body { background-color: #E5E8EB; }
+      .app-shell {
+        max-width: 480px;
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.06);
+      }
+      nav.fixed, #bottomSheetPanel {
+        max-width: 480px !important;
+      }
     }
     .safe-top { padding-top: max(12px, env(safe-area-inset-top)); }
     .safe-bottom { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
