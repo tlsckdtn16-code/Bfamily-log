@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "냥로그 (NyangLog)",
+  "short_name": "냥로그",
+  "description": "우리집 고양이 4마리 프로필·캘린더·병원진료·가계부 관리 앱",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "portrait",
+  "background_color": "#F2F4F6",
+  "theme_color": "#F2F4F6",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
