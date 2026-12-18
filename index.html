@@ -2647,6 +2647,23 @@
               <div class="flex items-center gap-3 text-left"><span class="w-9 h-9 rounded-xl bg-white flex items-center justify-center text-[18px]">🔗</span><div><p class="text-[14px] font-extrabold leading-tight">링크 전송 · 다른 앱으로 공유</p><p class="text-[11px] font-medium text-toss-sub mt-0.5">문자·메신저 공유 시트 열기 및 자동 링크 복사</p></div></div>
               <span class="text-[14px] font-bold">→</span>
             </button>
+                        <div class="rounded-2xl bg-carrot-light border border-carrot/20 p-3 space-y-2">
+              <button type="button" onclick="window.handleAppDownload()" class="press-effect w-full px-1 py-0.5 text-carrot flex items-center justify-between">
+                <div class="flex items-center gap-3 text-left">
+                  <span class="w-9 h-9 rounded-xl bg-white flex items-center justify-center text-[18px] shadow-sm">📲</span>
+                  <div>
+                    <p class="text-[14px] font-extrabold leading-tight text-toss-text">어플로 다운로드 (앱 설치)</p>
+                    <p class="text-[11px] font-medium text-toss-sub mt-0.5">${isStandaloneApp() ? '현재 앱 모드로 실행 중이에요 ✓' : (window.deferredInstallPrompt ? '터치 한 번으로 바로 설치할 수 있어요' : '홈 화면에 추가해 전체화면 앱으로 쓰기')}</p>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl ${isStandaloneApp() ? 'bg-emerald-500' : 'bg-carrot'} text-white text-[11px] font-bold shrink-0">${isStandaloneApp() ? '설치됨' : '다운로드'}</span>
+              </button>
+              <div id="appDownloadGuideBox" class="hidden bg-white rounded-xl p-3 text-[12px] text-toss-text leading-relaxed space-y-2 border border-carrot/15">
+                <p class="font-bold text-carrot">📱 브라우저에서 3초 만에 설치하기</p>
+                <p><strong>• 아이폰 (Safari / Chrome):</strong> 하단(또는 우측 상단) <strong>공유 버튼(⬆️)</strong> → <strong>[홈 화면에 추가]</strong> → <strong>[추가]</strong></p>
+                <p><strong>• 안드로이드 (Chrome):</strong> 우측 상단 <strong>메뉴(⋮)</strong> → <strong>[앱 설치]</strong> 또는 <strong>[홈 화면에 추가]</strong></p>
+              </div>
+            </div>
           </div>
         </div>
       `;
