@@ -16,6 +16,12 @@
 
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" /></noscript>
+
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
+
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     if (typeof tailwind !== 'undefined') {
@@ -94,6 +100,26 @@
       from { opacity: 0; transform: translate(-50%, 16px); }
       to { opacity: 1; transform: translate(-50%, 0); }
     }
+        /* 구형 아이폰(iOS 15 이하) 100dvh 미지원 대비 + 텍스트 크기 보정 */
+    html, body, .app-shell {
+      min-height: 100vh;
+      min-height: 100dvh;
+      -webkit-text-size-adjust: 100%;
+    }
+    /* 안드로이드·아이폰 하단 고정바(transform) 렌더링 깨짐 방지 */
+    nav.fixed {
+      left: 0 !important;
+      right: 0 !important;
+      margin-left: auto !important;
+      margin-right: auto !important;
+      transform: none !important;
+    }
+    /* 아이폰 Safari 입력창 터치 시 화면 강제 확대(줌인) 방지 */
+    @media (max-width: 768px) {
+      input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="url"], select, textarea {
+        font-size: 16px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -137,7 +163,18 @@
     </header>
 
     <!-- 메인 콘텐츠 -->
-    <main id="mainContent" class="flex-1 px-4 pt-1 pb-6 space-y-4"></main>
+    <main id="mainContent" class="flex-1 px-4 pt-1 pb-6 space-y-4">
+    <div id="bootLoaderCard" style="background:#FFFFFF;border-radius:24px;padding:36px 20px;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,0.03);">
+        <p style="font-size:28px;margin:0 0 8px;">🐾</p>
+        <p style="font-size:15px;font-weight:700;color:#191F28;margin:0;">냥로그를 불러오는 중이에요...</p>
+        <p id="bootHelpText" style="font-size:12px;color:#8B95A1;margin:8px 0 0;line-height:1.5;">잠시만 기다려 주세요</p>
+        <div id="bootRecoveryWrap" style="display:none;margin-top:16px;">
+          <button type="button" onclick="window.__nyangHardReload()" style="background:#FF6F0F;color:#FFFFFF;border:none;border-radius:14px;padding:11px 18px;font-size:13px;font-weight:700;cursor:pointer;">
+            🔄 캐시 초기화 후 다시 열기
+          </button>
+        </div>
+      </div>
+    </main>
 
     <!-- 하단 4탭 네비게이션 -->
     <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 bg-white/90 backdrop-blur-lg border-t border-toss-border/80 safe-bottom">
@@ -2863,7 +2900,9 @@
       injectAppleTouchPngIcon();
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+  reg.update().catch(() => {});
+}).catch(() => {});
       }
 
       window.addEventListener('beforeinstallprompt', (e) => {
@@ -2964,6 +3003,73 @@
     /* ==================== 앱 초기화 ==================== */
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFirebase);
     else initFirebase();
+  </script>
+                <!-- 모바일 첫 화면 멈춤 감지 & 원터치 캐시 초기화 (안드로이드·아이폰 공통) -->
+  <script>
+    (function () {
+      window.__nyangHardReload = function () {
+        var reloadNow = function () {
+          var sep = location.search ? '&' : '?';
+          location.replace(location.pathname + location.search + sep + 'v=' + Date.now());
+        };
+        try {
+          var tasks = [];
+          if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+            tasks.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              })
+            );
+          }
+          if ('caches' in window && caches.keys) {
+            tasks.push(
+              caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              })
+            );
+          }
+          Promise.all(tasks).then(reloadNow).catch(reloadNow);
+        } catch (e) {
+          reloadNow();
+        }
+      };
+
+      function showBootFallback(msg) {
+        var card = document.getElementById('bootLoaderCard');
+        if (!card) return;
+        var help = document.getElementById('bootHelpText');
+        var wrap = document.getElementById('bootRecoveryWrap');
+        if (help && msg) help.textContent = msg;
+        if (wrap) wrap.style.display = 'block';
+      }
+
+      window.addEventListener('error', function (ev) {
+        if (document.getElementById('bootLoaderCard')) {
+          showBootFallback('로딩 오류: ' + (ev && ev.message ? ev.message : '스크립트 실행 실패'));
+        }
+      });
+
+      window.addEventListener('unhandledrejection', function (ev) {
+        if (document.getElementById('bootLoaderCard')) {
+          var reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : '네트워크 지연';
+          showBootFallback('연결 지연: ' + reason);
+        }
+      });
+
+      // 4초 뒤에도 첫 화면이 안 그려졌다면 복구 버튼 자동 표시
+      setTimeout(function () {
+        if (document.getElementById('bootLoaderCard')) {
+          showBootFallback('모바일 캐시가 꼬였거나 네트워크가 느려요. 아래 버튼으로 바로 복구해 보세요!');
+        }
+      }, 4000);
+
+      // 아이폰 Safari 뒤로가기 캐시(bfcache) 멈춤 방지
+      window.addEventListener('pageshow', function (ev) {
+        if (ev.persisted && typeof window.renderAll === 'function') {
+          try { window.renderAll(); } catch (e) {}
+        }
+      });
+    })();
   </script>
 </body>
 </html>
