@@ -2784,14 +2784,11 @@
       else { selectShareUrlInput(); showToast('주소가 선택되었어요! 길게 눌러 복사해 주세요'); }
     };
     /* ==================== PWA 앱 설치 · 사파리/크롬 전체화면 지원 ==================== */
-    let deferredInstallPrompt = null;
+    window.deferredInstallPrompt = window.deferredInstallPrompt || null;
 
-    function isStandaloneApp() {
-      return window.matchMedia('(display-mode: standalone)').matches
-        || window.matchMedia('(display-mode: fullscreen)').matches
-        || window.navigator.standalone === true;
-    }
-
+    window.isStandaloneApp = function() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+};
     function isIosDevice() {
       return /iPhone|iPad|iPod/i.test(navigator.userAgent)
         || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
