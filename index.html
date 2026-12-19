@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="냥로그" />
   <meta name="format-detection" content="telephone=no" />
   <meta name="theme-color" content="#F2F4F6" />
-  <title>냥로그 (NyangLog) - 우리집 냥이 4마리 관리</title>
+  <title>냥멍로그 (NMLog) - 우리집 냥멍이 5마리 관리</title>
 
   <!-- 인라인 SVG 아이콘 (404 오류 방지 및 즉시 표시) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23FF6F0F'/%3E%3Ctext x='90' y='115' text-anchor='middle' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E" />
@@ -129,10 +129,222 @@
       text-align: center;
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
     }
+        /* ==================== 1안 데스크탑 UI (768px 이상 자동 전환) ==================== */
+    #desktopSidebar,
+    #desktopTopHeader {
+      display: none;
+    }
+
+    @media (min-width: 768px) {
+      html, body {
+        background-color: #F2F4F6 !important;
+      }
+
+      /* 전체 셸을 좌측 사이드바 + 우측 대시보드 가로 배치로 전환 */
+      .app-shell {
+        max-width: 1440px !important;
+        padding-bottom: 0 !important;
+        box-shadow: none !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: stretch !important;
+        background-color: #F2F4F6 !important;
+      }
+
+      /* 데스크탑 좌측 사이드바 & 상단 인사말 바 표시 */
+      #desktopSidebar {
+        display: flex !important;
+        flex-direction: column;
+        justify-content: space-between;
+        width: 236px;
+        flex-shrink: 0;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        background-color: #FFFFFF;
+        border-right: 1px solid #E5E8EB;
+        padding: 20px 16px;
+        overflow-y: auto;
+        z-index: 30;
+      }
+
+      #desktopTopHeader {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 24px 28px 12px 28px;
+      }
+
+      /* 모바일 전용 헤더 & 하단 탭바 숨김 */
+      .desktop-main-wrap > header,
+      .bottom-nav-shell,
+      nav.fixed {
+        display: none !important;
+      }
+
+      /* 우측 메인 컨텐츠 여백 정리 */
+      #mainContent {
+        padding: 8px 28px 44px 28px !important;
+      }
+
+      /* 모바일 바텀시트를 데스크탑 중앙 팝업 모달로 전환 */
+      #bottomSheetBackdrop {
+        align-items: center !important;
+        padding: 24px !important;
+      }
+      #bottomSheetPanel {
+        max-width: 540px !important;
+        width: 100% !important;
+        border-radius: 28px !important;
+        max-height: 88vh !important;
+      }
+      .sheet-panel {
+        transform: translateY(14px) scale(0.97) !important;
+        opacity: 0;
+      }
+      .sheet-backdrop.open .sheet-panel {
+        transform: translateY(0) scale(1) !important;
+        opacity: 1;
+      }
+    }
+
+    /* 데스크탑 넓은 화면(1024px 이상): 홈 7:5 벤토 그리드 & 캘린더 2단 분할 */
+    @media (min-width: 1024px) {
+      #mainContent[data-tab="home"] {
+        display: grid !important;
+        grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+        gap: 16px !important;
+        align-items: start !important;
+      }
+      #mainContent[data-tab="home"] > * {
+        margin-top: 0 !important;
+      }
+      /* 좌측 7컬럼: 반려가족 프로필(상단) + 다가오는 일정(하단) */
+      #mainContent[data-tab="home"] > section:nth-of-type(1) {
+        grid-column: 1 / span 7 !important;
+        grid-row: 1 !important;
+      }
+      #mainContent[data-tab="home"] > section:nth-of-type(3) {
+        grid-column: 1 / span 7 !important;
+        grid-row: 2 / span 2 !important;
+      }
+      /* 우측 5컬럼: 3초 퀵 기록(상단) + 가계부 요약(중단) + QR·공유(하단) */
+      #mainContent[data-tab="home"] > section:nth-of-type(2) {
+        grid-column: 8 / span 5 !important;
+        grid-row: 1 !important;
+      }
+      #mainContent[data-tab="home"] > section:nth-of-type(4) {
+        grid-column: 8 / span 5 !important;
+        grid-row: 2 !important;
+      }
+      #mainContent[data-tab="home"] > section:nth-of-type(5) {
+        grid-column: 8 / span 5 !important;
+        grid-row: 3 !important;
+      }
+
+      /* 캘린더 탭: 좌측 월간 달력(7컬럼) + 우측 선택일 일정(5컬럼) */
+      #mainContent[data-tab="calendar"] {
+        display: grid !important;
+        grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+        gap: 16px !important;
+        align-items: start !important;
+      }
+      #mainContent[data-tab="calendar"] > * {
+        margin-top: 0 !important;
+        grid-column: 1 / -1;
+      }
+      #mainContent[data-tab="calendar"] > section:nth-of-type(1) {
+        grid-column: 1 / span 7 !important;
+      }
+      #mainContent[data-tab="calendar"] > section:nth-of-type(2) {
+        grid-column: 8 / span 5 !important;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="app-shell flex flex-col">
+        <!-- ==================== 데스크탑 전용 좌측 고정 사이드바 (1안) ==================== -->
+    <aside id="desktopSidebar" class="no-scrollbar">
+      <div class="space-y-6">
+        <!-- 로고 & 실시간 동기화 상태 -->
+        <div class="flex items-center gap-2.5 px-1.5 cursor-pointer" onclick="window.deskQuickAction('settings')">
+          <div class="w-9 h-9 rounded-xl bg-[#FF6F0F] flex items-center justify-center text-white shadow-sm shrink-0 text-[18px]">🐾</div>
+          <div class="min-w-0">
+            <p class="text-[20px] font-extrabold tracking-tight text-[#191F28] leading-none">냥로그</p>
+            <div class="flex items-center gap-1 mt-1">
+              <span id="deskSyncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              <span id="deskSyncText" class="text-[11px] font-medium text-[#8B95A1] truncate">불러오는 중...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 메인 4탭 메뉴 -->
+        <nav class="flex flex-col gap-1">
+          <button type="button" id="desk-nav-home" onclick="window.deskSwitchTab('home')"
+                  class="press-effect w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[14px] font-bold bg-[#FFF2E8] text-[#FF6F0F] text-left">
+            <span class="text-[16px]">🏠</span><span>홈 대시보드</span>
+          </button>
+          <button type="button" id="desk-nav-calendar" onclick="window.deskSwitchTab('calendar')"
+                  class="press-effect w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[14px] font-bold text-[#333D4B] hover:bg-[#F2F4F6] text-left">
+            <span class="text-[16px]">📅</span><span>캘린더</span>
+          </button>
+          <button type="button" id="desk-nav-medical" onclick="window.deskSwitchTab('medical')"
+                  class="press-effect w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[14px] font-bold text-[#333D4B] hover:bg-[#F2F4F6] text-left">
+            <span class="text-[16px]">🏥</span><span>병원진료</span>
+          </button>
+          <button type="button" id="desk-nav-ledger" onclick="window.deskSwitchTab('ledger')"
+                  class="press-effect w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[14px] font-bold text-[#333D4B] hover:bg-[#F2F4F6] text-left">
+            <span class="text-[16px]">💰</span><span>가계부</span>
+          </button>
+        </nav>
+
+        <!-- 빠른 도구 메뉴 -->
+        <div class="pt-4 border-t border-[#F2F4F6] space-y-1">
+          <p class="text-[11px] font-bold text-[#B0B8C1] px-3 mb-1.5">빠른 도구</p>
+          <button type="button" onclick="window.deskQuickAction('share')"
+                  class="press-effect w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold text-[#333D4B] hover:bg-[#F2F4F6] text-left">
+            <span>📱</span><span>QR · 공유하기</span>
+          </button>
+          <button type="button" onclick="window.deskQuickAction('excel')"
+                  class="press-effect w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold text-[#333D4B] hover:bg-[#F2F4F6] text-left">
+            <span>📊</span><span>엑셀 결산</span>
+          </button>
+          <button type="button" onclick="window.deskQuickAction('settings')"
+                  class="press-effect w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-[13px] font-semibold text-[#333D4B] hover:bg-[#F2F4F6] text-left">
+            <span>⚙️</span><span>설정 · 동기화</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 하단 현재 작성자 전환 -->
+      <div class="bg-[#F2F4F6] rounded-2xl p-2.5 space-y-1.5 mt-4">
+        <p class="text-[11px] font-bold text-[#8B95A1] px-1">현재 작성자</p>
+        <div class="grid grid-cols-2 gap-1 bg-white p-1 rounded-xl">
+          <button type="button" id="deskAuthorBtn-me" onclick="window.deskSetAuthor('me')"
+                  class="press-effect py-1.5 rounded-lg text-[12px] font-extrabold bg-[#FF6F0F] text-white">창수</button>
+          <button type="button" id="deskAuthorBtn-spouse" onclick="window.deskSetAuthor('spouse')"
+                  class="press-effect py-1.5 rounded-lg text-[12px] font-extrabold text-[#8B95A1]">연우</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 우측 메인 영역 래퍼 시작 (2-2에서 </main> 아래에 닫아줍니다) -->
+    <div class="desktop-main-wrap flex-1 flex flex-col min-w-0">
+      <!-- 데스크탑 전용 상단 인사말 & 빠른 등록 바 -->
+      <div id="desktopTopHeader">
+        <div>
+          <p id="deskTodayLabel" class="text-[12px] font-bold text-[#8B95A1]"></p>
+          <h2 id="deskGreetingTitle" class="text-[24px] font-extrabold text-[#191F28] tracking-tight mt-0.5">창수님, 오늘 아이들은 어때요? 🐾</h2>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="window.deskQuickAction('expense')"
+                  class="press-effect px-4 py-2.5 rounded-2xl bg-white border border-[#E5E8EB] text-[#191F28] text-[13px] font-bold hover:bg-[#F2F4F6] shadow-sm">+ 지출</button>
+          <button type="button" onclick="window.deskQuickAction('schedule')"
+                  class="press-effect px-4 py-2.5 rounded-2xl bg-[#FF6F0F] hover:bg-[#E85D04] text-white text-[13px] font-extrabold shadow-sm">+ 일정 추가</button>
+        </div>
+      </div>
     <!-- 상단 헤더 -->
     <header class="sticky top-0 z-30 bg-[#F2F4F6]/95 backdrop-blur-md safe-top px-5 pb-3 flex items-center justify-between">
       <div class="flex items-center gap-2">
@@ -187,6 +399,7 @@
         </div>
       </div>
     </main>
+    </div> <!-- 우측 메인 영역 래퍼 끝 -->
 
     <!-- 하단 4탭 네비게이션 -->
     <nav class="bottom-nav-shell fixed bottom-0 left-0 right-0 mx-auto w-full z-30 bg-white/95 backdrop-blur-lg border-t border-toss-border/80 safe-bottom">
@@ -2900,6 +3113,154 @@ service cloud.firestore {
         window.__nyangShowBootError('초기화 오류: ' + (bootErr?.message || bootErr));
       }
     }
+  </script>
+    <!-- 1안 데스크탑 사이드바 자동 동기화 스크립트 (기존 코드와 충돌 없음) -->
+  <script>
+    (function () {
+      var TABS = ['home', 'calendar', 'medical', 'ledger'];
+      var currentDeskTab = 'home';
+
+      // 오늘 날짜 표시
+      function renderDesktopDate() {
+        var el = document.getElementById('deskTodayLabel');
+        if (!el) return;
+        var d = new Date();
+        var days = ['일', '월', '화', '수', '목', '금', '토'];
+        el.textContent = d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + days[d.getDay()] + '요일';
+      }
+
+      // 기존 모바일 헤더의 동기화 상태·작성자·활성 탭을 데스크탑 사이드바에 자동 미러링
+      function syncDesktopUI(forceTab) {
+        // 1. 동기화 점/문구 미러링
+        var mDot = document.getElementById('syncDot');
+        var mTxt = document.getElementById('syncText');
+        var dDot = document.getElementById('deskSyncDot');
+        var dTxt = document.getElementById('deskSyncText');
+        if (mDot && dDot) dDot.className = mDot.className;
+        if (mTxt && dTxt) dTxt.textContent = mTxt.textContent;
+
+        // 2. 작성자(창수/연우) 이름 및 활성 상태 미러링
+        var mMe = document.getElementById('authorBtn-me');
+        var mSp = document.getElementById('authorBtn-spouse');
+        var dMe = document.getElementById('deskAuthorBtn-me');
+        var dSp = document.getElementById('deskAuthorBtn-spouse');
+        var greet = document.getElementById('deskGreetingTitle');
+
+        if (mMe && mSp && dMe && dSp) {
+          var meName = (mMe.textContent || '창수').trim();
+          var spName = (mSp.textContent || '연우').trim();
+          dMe.textContent = meName;
+          dSp.textContent = spName;
+
+          var isSpouse = /bg-toss-blue|bg-carrot|text-white/.test(mSp.className) && !/bg-carrot|text-white/.test(mMe.className);
+          dMe.className = isSpouse
+            ? 'press-effect py-1.5 rounded-lg text-[12px] font-extrabold text-[#8B95A1]'
+            : 'press-effect py-1.5 rounded-lg text-[12px] font-extrabold bg-[#FF6F0F] text-white';
+          dSp.className = isSpouse
+            ? 'press-effect py-1.5 rounded-lg text-[12px] font-extrabold bg-[#3182F6] text-white'
+            : 'press-effect py-1.5 rounded-lg text-[12px] font-extrabold text-[#8B95A1]';
+
+          if (greet) {
+            greet.textContent = (isSpouse ? spName : meName) + '님, 오늘 아이들은 어때요? 🐾';
+          }
+        }
+
+        // 3. 활성 탭 감지 및 사이드바·그리드 속성 반영
+        var activeTab = forceTab || currentDeskTab;
+        if (!forceTab) {
+          for (var i = 0; i < TABS.length; i++) {
+            var mobNav = document.getElementById('nav-' + TABS[i]);
+            if (mobNav && /text-carrot|text-toss-text/.test(mobNav.className) && !/text-toss-muted|text-toss-sub/.test(mobNav.className)) {
+              activeTab = TABS[i];
+              break;
+            }
+          }
+        }
+        currentDeskTab = activeTab;
+
+        var mainEl = document.getElementById('mainContent');
+        if (mainEl && mainEl.getAttribute('data-tab') !== activeTab) {
+          mainEl.setAttribute('data-tab', activeTab);
+        }
+
+        for (var j = 0; j < TABS.length; j++) {
+          var t = TABS[j];
+          var dBtn = document.getElementById('desk-nav-' + t);
+          if (!dBtn) continue;
+          dBtn.className = (t === activeTab)
+            ? 'press-effect w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[14px] font-bold bg-[#FFF2E8] text-[#FF6F0F] text-left'
+            : 'press-effect w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[14px] font-bold text-[#333D4B] hover:bg-[#F2F4F6] text-left';
+        }
+      }
+
+      // 데스크탑 사이드바 클릭 핸들러
+      window.deskSwitchTab = function (tab) {
+        currentDeskTab = tab;
+        if (typeof window.switchTab === 'function') {
+          window.switchTab(tab);
+        } else {
+          var mobBtn = document.getElementById('nav-' + tab);
+          if (mobBtn) mobBtn.click();
+        }
+        setTimeout(function () { syncDesktopUI(tab); }, 30);
+      };
+
+      window.deskSetAuthor = function (who) {
+        if (typeof window.setAuthor === 'function') {
+          window.setAuthor(who);
+        } else {
+          var mobBtn = document.getElementById('authorBtn-' + who);
+          if (mobBtn) mobBtn.click();
+        }
+        setTimeout(function () { syncDesktopUI(); }, 30);
+      };
+
+      window.deskQuickAction = function (type) {
+        if (type === 'share' && typeof window.openShareModal === 'function') return window.openShareModal('share');
+        if (type === 'excel' && typeof window.openExcelModal === 'function') return window.openExcelModal('all');
+        if (type === 'settings' && typeof window.openSettingsModal === 'function') return window.openSettingsModal();
+        if (type === 'expense') {
+          if (typeof window.openExpenseModal === 'function') return window.openExpenseModal();
+          return window.deskSwitchTab('ledger');
+        }
+        if (type === 'schedule') {
+          if (typeof window.openScheduleModal === 'function') return window.openScheduleModal();
+          return window.deskSwitchTab('calendar');
+        }
+      };
+
+      // 초기 실행 및 실시간 변화 감지
+      function initDesktopObserver() {
+        renderDesktopDate();
+        syncDesktopUI();
+
+        var targets = [
+          document.getElementById('syncText'),
+          document.getElementById('syncDot'),
+          document.getElementById('authorBtn-me'),
+          document.getElementById('authorBtn-spouse'),
+          document.getElementById('mainContent')
+        ];
+        if (typeof MutationObserver !== 'undefined') {
+          var obs = new MutationObserver(function () {
+            syncDesktopUI();
+          });
+          for (var i = 0; i < targets.length; i++) {
+            if (targets[i]) {
+              obs.observe(targets[i], { attributes: true, childList: true, characterData: true });
+            }
+          }
+        }
+        setTimeout(function () { syncDesktopUI(); }, 400);
+        setTimeout(function () { syncDesktopUI(); }, 1200);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDesktopObserver);
+      } else {
+        initDesktopObserver();
+      }
+    })();
   </script>
 </body>
 </html>
