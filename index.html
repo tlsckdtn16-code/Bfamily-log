@@ -3380,5 +3380,25 @@ service cloud.firestore {
       }
     })();
   </script>
+   <!-- 모달 내부 드래그 후 바깥에서 마우스를 떼어도 창이 닫히지 않게 방지 -->
+  <script>
+    (function () {
+      var pressedOnBackdrop = false;
+
+      document.addEventListener('pointerdown', function (e) {
+        var backdrop = document.getElementById('bottomSheetBackdrop');
+        pressedOnBackdrop = !!(backdrop && e.target === backdrop);
+      }, true);
+
+      document.addEventListener('click', function (e) {
+        var backdrop = document.getElementById('bottomSheetBackdrop');
+        if (backdrop && e.target === backdrop && !pressedOnBackdrop) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+        pressedOnBackdrop = false;
+      }, true);
+    })();
+  </script>
 </body>
 </html>
