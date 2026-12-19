@@ -3620,12 +3620,13 @@ service cloud.firestore {
       }, true);
     })();
   </script>
-    <!-- 별도 창(바텀시트) 상단 회색 바 스와이프 다운 닫기 패치 v2 -->
+  <!-- 별도 창(바텀시트) 상단 회색 바 스와이프 다운 닫기 패치 v3 -->
   <script>
     (function () {
       var dragging = false;
       var tracking = false;
       var isTouchDrag = false;
+      var closingLock = false;
       var startX = 0;
       var startY = 0;
       var currentY = 0;
@@ -3634,6 +3635,7 @@ service cloud.firestore {
       var panelEl = null;
       var backdropEl = null;
       var closeTimer = null;
+      var unlockTimer = null;
 
       function getElements() {
         backdropEl = document.getElementById('bottomSheetBackdrop') || document.querySelector('.sheet-backdrop');
@@ -3648,7 +3650,6 @@ service cloud.firestore {
         return st.display !== 'none' && st.visibility !== 'hidden' && st.pointerEvents !== 'none' && parseFloat(st.opacity) > 0.1;
       }
 
-      // 얇은 회색 바를 가로 전체 + 넉넉한 높이의 전용 드래그 영역(touch-action: none)으로 감싸기
       function ensureDragHandleZone() {
         if (!getElements()) return null;
         var zone = document.getElementById('nyangSheetDragZone');
@@ -3657,7 +3658,6 @@ service cloud.firestore {
         var firstBar = panelEl.firstElementChild;
         if (!firstBar) return null;
 
-        // 이미 회색 바가 첫 번째 자식일 때만 디자인은 그대로 두고 터치 영역만 넓힘
         zone = document.createElement('div');
         zone.id = 'nyangSheetDragZone';
         zone.style.cssText = 'width:100%;padding:14px 0 16px 0;margin:-14px 0 2px 0;display:flex;justify-content:center;align-items:center;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;';
@@ -3669,7 +3669,7 @@ service cloud.firestore {
         return zone;
       }
 
-      function resetInlineStyles() {
+      function clearInlineStyles() {
         if (panelEl) {
           panelEl.style.removeProperty('transform');
           panelEl.style.removeProperty('transition');
@@ -3680,20 +3680,62 @@ service cloud.firestore {
         }
       }
 
+      function forceCloseSheet() {
+        if (!getElements()) return;
+        if (closeTimer) {
+          clearTimeout(closeTimer);
+          closeTimer = null;
+        }
+        if (unlockTimer) {
+          clearTimeout(unlockTimer);
+          unlockTimer = null;
+        }
+
+        closingLock = true;
+        dragging = false;
+        tracking = false;
+
+        // 닫는 순간 인라인 transform/opacity를 먼저 지워 CSS 전환과 충돌하지 않게 함
+        clearInlineStyles();
+
+        if (typeof window.closeSheet === 'function') {
+          try {
+            window.closeSheet();
+          } catch (e) {
+            backdropEl.classList.remove('open');
+          }
+        } else {
+          backdropEl.classList.remove('open');
+        }
+
+        // 혹시 closeSheet 내부에서 open 클래스를 남기는 구현일 경우 대비
+        setTimeout(function () {
+          if (backdropEl && backdropEl.classList.contains('open')) {
+            backdropEl.classList.remove('open');
+            backdropEl.style.setProperty('display', 'none', 'important');
+            setTimeout(function () {
+              if (backdropEl) backdropEl.style.removeProperty('display');
+            }, 80);
+          }
+          clearInlineStyles();
+        }, 40);
+
+        unlockTimer = setTimeout(function () {
+          closingLock = false;
+        }, 320);
+      }
+
       function bindOpenObserver() {
         if (!getElements()) return;
         ensureDragHandleZone();
         var mo = new MutationObserver(function () {
-          if (isSheetOpen()) {
-            if (closeTimer) {
-              clearTimeout(closeTimer);
-              closeTimer = null;
-            }
-            resetInlineStyles();
+          if (closingLock) return;
+          if (isSheetOpen() && !dragging) {
+            clearInlineStyles();
             ensureDragHandleZone();
           }
         });
-        mo.observe(backdropEl, { attributes: true, attributeFilter: ['class', 'style'] });
+        mo.observe(backdropEl, { attributes: true, attributeFilter: ['class'] });
       }
 
       function isInHandleZone(target, clientY) {
@@ -3702,7 +3744,6 @@ service cloud.firestore {
         if (zone && (target === zone || zone.contains(target))) return true;
         var rect = panelEl.getBoundingClientRect();
         var relY = clientY - rect.top;
-        // 상단 72px(회색 바 + 제목 줄)을 넉넉하게 드래그 영역으로 인식
         return relY >= -10 && relY <= 72;
       }
 
@@ -3721,7 +3762,7 @@ service cloud.firestore {
       }
 
       function onStart(clientX, clientY, target, touchMode) {
-        if (!isSheetOpen()) return;
+        if (closingLock || !isSheetOpen()) return;
         if (!panelEl.contains(target)) return;
 
         var onHandle = isInHandleZone(target, clientY);
@@ -3731,8 +3772,12 @@ service cloud.firestore {
         if (!touchMode) {
           if (!onHandle) return;
         } else {
-          // 핸들이 아닌 본문에서는 맨 위(scrollTop <= 2)일 때만 아래로 당기기 허용
           if (!onHandle && getScrollTopInside(target) > 2) return;
+        }
+
+        if (closeTimer) {
+          clearTimeout(closeTimer);
+          closeTimer = null;
         }
 
         tracking = true;
@@ -3746,18 +3791,16 @@ service cloud.firestore {
       }
 
       function onMove(clientX, clientY, ev) {
-        if (!tracking || !panelEl || !backdropEl) return;
+        if (closingLock || !tracking || !panelEl || !backdropEl) return;
 
         var dx = clientX - startX;
         var dy = clientY - startY;
 
-        // 위로 올리거나 좌우 스와이프면 닫기 제스처 취소
         if (!dragging && (dy < -4 || (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)))) {
           tracking = false;
           return;
         }
 
-        // 아래로 조금이라도(dy > 0) 내리기 시작하면 즉시 브라우저 스크롤 가로채기 차단!
         if (dy > 0) {
           if (!startedOnHandle && getScrollTopInside(ev && ev.target) > 2) {
             tracking = false;
@@ -3779,7 +3822,7 @@ service cloud.firestore {
 
         var panelH = panelEl.offsetHeight || 400;
         var ratio = Math.min(currentY / panelH, 1);
-        backdropEl.style.setProperty('opacity', String(Math.max(0.2, 1 - ratio * 0.75)), 'important');
+        backdropEl.style.setProperty('opacity', String(Math.max(0.25, 1 - ratio * 0.7)), 'important');
       }
 
       function onEnd() {
@@ -3795,35 +3838,27 @@ service cloud.firestore {
         var elapsed = Math.max(Date.now() - startTime, 1);
         var velocity = currentY / elapsed;
         var panelH = panelEl.offsetHeight || 400;
-        var shouldClose = currentY > Math.min(90, panelH * 0.22) || (velocity > 0.35 && currentY > 28);
+        var shouldClose = currentY > Math.min(85, panelH * 0.2) || (velocity > 0.3 && currentY > 24);
 
         if (shouldClose) {
-          panelEl.style.setProperty('transition', 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
+          panelEl.style.setProperty('transition', 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
           panelEl.style.setProperty('transform', 'translateY(105%)', 'important');
-          backdropEl.style.setProperty('transition', 'opacity 0.22s ease', 'important');
+          backdropEl.style.setProperty('transition', 'opacity 0.18s ease', 'important');
           backdropEl.style.setProperty('opacity', '0', 'important');
 
-          closeTimer = setTimeout(function () {
-            if (typeof window.closeSheet === 'function') {
-              window.closeSheet();
-            } else if (backdropEl) {
-              backdropEl.classList.remove('open');
-            }
-            setTimeout(resetInlineStyles, 60);
-          }, 190);
+          closeTimer = setTimeout(forceCloseSheet, 175);
         } else {
-          panelEl.style.setProperty('transition', 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
+          panelEl.style.setProperty('transition', 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
           panelEl.style.setProperty('transform', 'translateY(0px)', 'important');
-          backdropEl.style.setProperty('transition', 'opacity 0.2s ease', 'important');
+          backdropEl.style.setProperty('transition', 'opacity 0.18s ease', 'important');
           backdropEl.style.setProperty('opacity', '1', 'important');
 
           setTimeout(function () {
-            if (!dragging) resetInlineStyles();
-          }, 250);
+            if (!dragging && !closingLock) clearInlineStyles();
+          }, 230);
         }
       }
 
-      // 캡처 단계에서 이벤트 수신 (모바일 브라우저 스크롤 충돌 완벽 방지)
       document.addEventListener('touchstart', function (e) {
         if (!e.touches || e.touches.length !== 1) return;
         var t = e.touches[0];
@@ -3844,7 +3879,6 @@ service cloud.firestore {
         if (isTouchDrag) onEnd();
       }, { passive: true, capture: true });
 
-      // PC 마우스 드래그 지원
       document.addEventListener('mousedown', function (e) {
         if (e.button !== 0) return;
         onStart(e.clientX, e.clientY, e.target, false);
