@@ -3620,5 +3620,226 @@ service cloud.firestore {
       }, true);
     })();
   </script>
+    <!-- 별도 창(바텀시트) 상단 회색 바 스와이프 다운 닫기 패치 -->
+  <script>
+    (function () {
+      var dragging = false;
+      var tracking = false;
+      var isTouchDrag = false;
+      var startX = 0;
+      var startY = 0;
+      var currentY = 0;
+      var startTime = 0;
+      var startedOnHandle = false;
+      var panelEl = null;
+      var backdropEl = null;
+      var closeTimer = null;
+
+      function getElements() {
+        backdropEl = document.getElementById('bottomSheetBackdrop');
+        panelEl = document.getElementById('bottomSheetPanel');
+        return !!(backdropEl && panelEl);
+      }
+
+      function isSheetOpen() {
+        return getElements() && backdropEl.classList.contains('open');
+      }
+
+      function resetInlineStyles() {
+        if (panelEl) {
+          panelEl.style.removeProperty('transform');
+          panelEl.style.removeProperty('transition');
+        }
+        if (backdropEl) {
+          backdropEl.style.removeProperty('opacity');
+          backdropEl.style.removeProperty('transition');
+        }
+      }
+
+      // 창이 다시 열릴 때 이전 드래그 스타일을 자동 초기화하고 회색 바 터치성 보강
+      function bindOpenObserver() {
+        if (!getElements()) return;
+        var mo = new MutationObserver(function () {
+          if (backdropEl.classList.contains('open')) {
+            if (closeTimer) {
+              clearTimeout(closeTimer);
+              closeTimer = null;
+            }
+            resetInlineStyles();
+            var firstBar = panelEl.firstElementChild;
+            if (firstBar) {
+              firstBar.style.cursor = 'grab';
+              firstBar.style.touchAction = 'none';
+            }
+          }
+        });
+        mo.observe(backdropEl, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      function isInHandleZone(target, clientY) {
+        if (!panelEl) return false;
+        var rect = panelEl.getBoundingClientRect();
+        var relY = clientY - rect.top;
+        var firstBar = panelEl.firstElementChild;
+        if (firstBar && (target === firstBar || firstBar.contains(target))) {
+          return true;
+        }
+        // 얇은 회색 바 주변(상단 44px)을 넉넉하게 핸들 영역으로 인식
+        return relY >= 0 && relY <= 44;
+      }
+
+      function isBlockedTarget(target) {
+        if (!target || !target.closest) return false;
+        // 입력창 글자 드래그와 충돌하지 않도록 제외
+        return !!target.closest('input, textarea, select, option');
+      }
+
+      function onStart(clientX, clientY, target, touchMode) {
+        if (!isSheetOpen()) return;
+        if (!panelEl.contains(target)) return;
+        if (isBlockedTarget(target)) return;
+
+        var onHandle = isInHandleZone(target, clientY);
+        if (!touchMode) {
+          // PC 마우스는 상단 회색 바 영역을 잡았을 때만 드래그
+          if (!onHandle || (target.closest && target.closest('button, a'))) return;
+        } else {
+          // 모바일 터치는 회색 바 영역이거나, 창 내부 스크롤이 맨 위일 때만 허용
+          if (!onHandle && panelEl.scrollTop > 2) return;
+        }
+
+        tracking = true;
+        dragging = false;
+        isTouchDrag = touchMode;
+        startedOnHandle = onHandle;
+        startX = clientX;
+        startY = clientY;
+        currentY = 0;
+        startTime = Date.now();
+      }
+
+      function onMove(clientX, clientY, ev) {
+        if (!tracking || !panelEl || !backdropEl) return;
+
+        var dx = clientX - startX;
+        var dy = clientY - startY;
+
+        if (!dragging) {
+          // 위로 스크롤하거나 좌우 이동이면 닫기 제스처 취소
+          if (dy < -6 || (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy))) {
+            tracking = false;
+            return;
+          }
+          // 스크롤이 내려간 상태에서는 회색 바를 직접 잡은 경우만 허용
+          if (!startedOnHandle && panelEl.scrollTop > 2) {
+            tracking = false;
+            return;
+          }
+          // 아래로 8px 이상 끌었을 때부터 창 이동 시작
+          if (dy > 8 && dy > Math.abs(dx)) {
+            dragging = true;
+            panelEl.style.setProperty('transition', 'none', 'important');
+            backdropEl.style.setProperty('transition', 'none', 'important');
+          } else {
+            return;
+          }
+        }
+
+        // 안드로이드·아이폰 당겨서 새로고침(Pull-to-refresh) 간섭 방지
+        if (ev && ev.cancelable) ev.preventDefault();
+
+        currentY = Math.max(0, dy);
+        panelEl.style.setProperty('transform', 'translateY(' + currentY + 'px)', 'important');
+
+        var panelH = panelEl.offsetHeight || 400;
+        var ratio = Math.min(currentY / panelH, 1);
+        backdropEl.style.setProperty('opacity', String(Math.max(0.25, 1 - ratio * 0.7)), 'important');
+      }
+
+      function onEnd() {
+        if (!tracking) return;
+        tracking = false;
+
+        if (!dragging || !panelEl || !backdropEl) {
+          dragging = false;
+          return;
+        }
+        dragging = false;
+
+        var elapsed = Math.max(Date.now() - startTime, 1);
+        var velocity = currentY / elapsed;
+        var panelH = panelEl.offsetHeight || 400;
+        var shouldClose = currentY > Math.min(100, panelH * 0.26) || (velocity > 0.45 && currentY > 36);
+
+        if (shouldClose) {
+          panelEl.style.setProperty('transition', 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
+          panelEl.style.setProperty('transform', 'translateY(105%)', 'important');
+          backdropEl.style.setProperty('transition', 'opacity 0.22s ease', 'important');
+          backdropEl.style.setProperty('opacity', '0', 'important');
+
+          closeTimer = setTimeout(function () {
+            if (typeof window.closeSheet === 'function') {
+              window.closeSheet();
+            } else if (backdropEl) {
+              backdropEl.classList.remove('open');
+            }
+            setTimeout(resetInlineStyles, 50);
+          }, 190);
+        } else {
+          // 조금만 내렸다 놓으면 부드럽게 제자리로 복귀
+          panelEl.style.setProperty('transition', 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
+          panelEl.style.setProperty('transform', 'translateY(0px)', 'important');
+          backdropEl.style.setProperty('transition', 'opacity 0.2s ease', 'important');
+          backdropEl.style.setProperty('opacity', '1', 'important');
+
+          setTimeout(function () {
+            if (!dragging) resetInlineStyles();
+          }, 250);
+        }
+      }
+
+      // 모바일 터치 이벤트 (안드로이드·아이폰)
+      document.addEventListener('touchstart', function (e) {
+        if (!e.touches || e.touches.length !== 1) return;
+        var t = e.touches[0];
+        onStart(t.clientX, t.clientY, e.target, true);
+      }, { passive: true });
+
+      document.addEventListener('touchmove', function (e) {
+        if (!tracking || !isTouchDrag || !e.touches || e.touches.length !== 1) return;
+        var t = e.touches[0];
+        onMove(t.clientX, t.clientY, e);
+      }, { passive: false });
+
+      document.addEventListener('touchend', function () {
+        if (isTouchDrag) onEnd();
+      }, { passive: true });
+
+      document.addEventListener('touchcancel', function () {
+        if (isTouchDrag) onEnd();
+      }, { passive: true });
+
+      // PC 마우스 드래그 지원 (상단 회색 바)
+      document.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        onStart(e.clientX, e.clientY, e.target, false);
+      });
+
+      document.addEventListener('mousemove', function (e) {
+        if (!tracking || isTouchDrag) return;
+        onMove(e.clientX, e.clientY, e);
+      });
+
+      document.addEventListener('mouseup', function () {
+        if (!isTouchDrag) onEnd();
+      });
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindOpenObserver);
+      } else {
+        bindOpenObserver();
+      }
+    })();
+  </script>
 </body>
 </html>
