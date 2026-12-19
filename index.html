@@ -426,13 +426,13 @@
 
     const QUICK_RECORDS = [
       { icon: '🥣', label: '사료/급여', title: '사료 급여' },
-      { icon: '🐟', label: '간식/츄르', title: '간식 급여' },
-      { icon: '🧹', label: '화장실청소', title: '화장실 청소' },
+      { icon: '🦴', label: '간식', title: '간식 급여' },
+      { icon: '🚶', label: '산책/놀이', title: '산책/놀이' },
+      { icon: '🧹', label: '배변/청소', title: '화장실/배변패드 정리' },
       { icon: '💊', label: '투약/영양제', title: '투약/영양제 급여' },
       { icon: '🚽', label: '배변(배뇨)이상', title: '배변(배뇨)이상' },
       { icon: '🤢', label: '구토/증상', title: '구토/특이증상' },
-      { icon: '💉', label: '예방접종', title: '예방접종' },
-      { icon: '🏥', label: '병원예약', title: '병원 방문 예약' },
+      { icon: '🏥', label: '병원/접종', title: '병원 방문/예방접종' },
     ];
 
     const EXPENSE_CATS = [
@@ -843,19 +843,29 @@
       const monthTotal = monthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
       const catsHtml = state.cats.map(c => {
+             const catsHtml = state.cats.map(c => {
         const age = calcAge(c.birth);
+        const shortMemo = sStr(c.memo).replace(/\s+/g, ' ').trim();
+        const avatarHtml = c.photo
+          ? `<img src="${esc(c.photo)}" alt="${esc(c.name)}" class="w-11 h-11 rounded-2xl object-cover border border-toss-border/70 shadow-sm shrink-0" />`
+          : `<span class="w-11 h-11 rounded-2xl flex items-center justify-center text-[22px] shrink-0" style="background:${esc(getCatColor(c.color))}1A">${esc(c.emoji || '🐱')}</span>`;
+
         return `
           <button type="button" onclick="window.openCatModal('${esc(c.id)}')"
-                  class="press-effect bg-white rounded-[22px] p-3.5 text-left shadow-[0_2px_12px_rgba(0,0,0,0.03)] border border-transparent hover:border-toss-border flex flex-col justify-between min-h-[112px]">
-            <div class="flex items-center justify-between w-full">
-              <span class="w-9 h-9 rounded-2xl flex items-center justify-center text-[20px]" style="background:${esc(getCatColor(c.color))}1A">${esc(c.emoji || '🐱')}</span>
-              <span class="w-2.5 h-2.5 rounded-full" style="background:${esc(getCatColor(c.color))}"></span>
+                  class="press-effect bg-white rounded-[22px] p-3.5 text-left shadow-[0_2px_12px_rgba(0,0,0,0.03)] border border-transparent hover:border-toss-border flex flex-col justify-between min-h-[124px] min-w-0">
+            <div class="flex items-start justify-between w-full gap-1.5">
+              ${avatarHtml}
+              <div class="flex items-center gap-1.5 pt-0.5">
+                <span class="px-1.5 py-0.5 rounded-md bg-toss-bg text-[10px] font-bold text-toss-sub">${esc(c.species || '고양이')}</span>
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${esc(getCatColor(c.color))}"></span>
+              </div>
             </div>
-            <div class="mt-2.5">
+            <div class="mt-2.5 w-full min-w-0">
               <p class="text-[15px] font-extrabold text-toss-text truncate">${esc(c.name)}</p>
               <p class="text-[11px] font-medium text-toss-sub truncate mt-0.5">
                 ${c.weight ? `${esc(c.weight)}kg` : '체중 미입력'}${age ? ` · ${esc(age)}` : ''}
               </p>
+              ${shortMemo ? `<p class="mt-2 px-2 py-1 rounded-lg bg-toss-bg text-[11px] font-medium text-toss-sub truncate">📝 ${esc(shortMemo)}</p>` : ''}
             </div>
           </button>
         `;
@@ -897,8 +907,8 @@
         <!-- 우리집 냥이 프로필 -->
         <section class="space-y-2.5">
           <div class="flex items-center justify-between px-1">
-            <h2 class="text-[16px] font-extrabold text-toss-text">우리집 냥이 <span class="text-carrot">${state.cats.length}</span></h2>
-            <button type="button" onclick="window.openCatModal()" class="press-effect text-[12px] font-bold text-toss-sub hover:text-carrot">+ 냥이 추가</button>
+            <h2 class="text-[16px] font-extrabold text-toss-text">우리집 반려가족 <span class="text-carrot">${state.cats.length}</span></h2>
+            <button type="button" onclick="window.openCatModal()" class="press-effect text-[12px] font-bold text-toss-sub hover:text-carrot">+ 반려동물 추가</button>
           </div>
           <div class="grid grid-cols-2 gap-2.5">${catsHtml}</div>
         </section>
@@ -1300,43 +1310,176 @@
       renderAll();
     };
 
-    // ==================== 모달 1: 고양이 프로필 ====================
+       // ==================== 모달 1: 반려동물 프로필 (동물 종류 · 사진 등록 · 간단 메모 지원) ====================
+    window.pickPetSpecies = function (speciesName, defaultEmoji) {
+      const spInput = document.getElementById('petSpeciesInput');
+      if (spInput) spInput.value = speciesName;
+      if (defaultEmoji) {
+        const emRadio = document.querySelector(`input[name="emoji"][value="${defaultEmoji}"]`);
+        if (emRadio) emRadio.checked = true;
+        window.syncPetEmojiPreview(defaultEmoji);
+      }
+    };
+
+    window.syncPetEmojiPreview = function (emoji) {
+      const photoInput = document.getElementById('petPhotoData');
+      const preview = document.getElementById('petPhotoPreview');
+      if (!preview || (photoInput && photoInput.value)) return;
+      preview.innerHTML = `<span class="text-[32px] leading-none">${esc(emoji || '🐱')}</span>`;
+    };
+
+    // 사진 선택 시 240x240 정사각형으로 자동 크롭·압축 (Firebase 실시간 동기화 용량 최적화)
+    window.handlePetPhotoChange = function (input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        window.showToast('이미지 파일만 등록할 수 있어요');
+        input.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const size = 240;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('canvas');
+
+            // 중앙 정사각형 크롭
+            const minSide = Math.min(img.width, img.height);
+            const sx = (img.width - minSide) / 2;
+            const sy = (img.height - minSide) / 2;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, size, size);
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+            const photoInput = document.getElementById('petPhotoData');
+            const preview = document.getElementById('petPhotoPreview');
+            const removeBtn = document.getElementById('petPhotoRemoveBtn');
+            if (photoInput) photoInput.value = dataUrl;
+            if (preview) {
+              preview.innerHTML = `<img src="${dataUrl}" alt="미리보기" class="w-full h-full object-cover" />`;
+            }
+            if (removeBtn) removeBtn.classList.remove('hidden');
+            window.showToast('사진을 불러왔어요! 저장하기를 눌러주세요');
+          } catch (err) {
+            window.showToast('사진 처리 중 오류가 발생했어요. 다른 사진을 선택해 주세요');
+          } finally {
+            input.value = '';
+          }
+        };
+        img.onerror = function () {
+          window.showToast('지원하지 않는 이미지 형식이에요 (JPG/PNG 권장)');
+          input.value = '';
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.clearPetPhoto = function () {
+      const photoInput = document.getElementById('petPhotoData');
+      const removeBtn = document.getElementById('petPhotoRemoveBtn');
+      const checkedEmoji = document.querySelector('input[name="emoji"]:checked');
+      if (photoInput) photoInput.value = '';
+      if (removeBtn) removeBtn.classList.add('hidden');
+      window.syncPetEmojiPreview(checkedEmoji ? checkedEmoji.value : '🐱');
+      window.showToast('등록된 사진을 삭제했어요');
+    };
+
     window.openCatModal = function (catId = null) {
       const cat = catId ? getCatById(catId) : null;
       const isEdit = !!cat;
-      const emojis = ['🐱', '🐈', '🐈‍⬛', '🐯', '🦁', '🐾'];
+      const speciesPresets = [
+        { label: '고양이', emoji: '🐱' },
+        { label: '강아지', emoji: '🐶' },
+        { label: '토끼', emoji: '🐰' },
+        { label: '햄스터', emoji: '🐹' },
+        { label: '새', emoji: '🦜' },
+        { label: '거북이/파충류', emoji: '🐢' },
+      ];
+      const emojis = ['🐱', '🐈', '🐈‍⬛', '🐶', '🐕', '🐩', '🐰', '🐹', '🦜', '🐢', '🐠', '🐾'];
+      const curSpecies = cat ? (cat.species || '고양이') : '고양이';
       const curColor = cat ? getCatColor(cat.color) : '#FF6F0F';
       const curEmoji = cat ? (cat.emoji || '🐱') : '🐱';
+      const curPhoto = cat && cat.photo ? cat.photo : '';
 
       window.openSheet(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-[18px] font-extrabold text-toss-text">${isEdit ? '냥이 프로필 수정' : '새 냥이 등록'}</h3>
+          <h3 class="text-[18px] font-extrabold text-toss-text">${isEdit ? '반려동물 프로필 수정' : '새 반려동물 등록'}</h3>
           <button type="button" onclick="window.closeSheet()" class="text-toss-sub text-[14px] font-semibold">닫기</button>
         </div>
         <form onsubmit="window.saveCatForm(event, '${esc(catId || '')}')" class="space-y-3.5">
+          <!-- 프로필 사진 등록 영역 -->
+          <div class="bg-toss-bg rounded-2xl p-3.5 flex items-center gap-3.5">
+            <div id="petPhotoPreview" onclick="document.getElementById('petPhotoFileInput').click()"
+                 class="press-effect cursor-pointer w-16 h-16 rounded-2xl bg-white border border-toss-border overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
+              ${curPhoto
+                ? `<img src="${esc(curPhoto)}" alt="프로필 사진" class="w-full h-full object-cover" />`
+                : `<span class="text-[32px] leading-none">${esc(curEmoji)}</span>`}
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-[13px] font-extrabold text-toss-text">프로필 사진 (선택)</p>
+              <p class="text-[11px] text-toss-sub mt-0.5">사진을 등록하면 홈 카드에 아이콘 대신 보여요</p>
+              <div class="flex items-center gap-1.5 mt-2">
+                <label class="press-effect cursor-pointer px-3 py-1.5 rounded-xl bg-[#191F28] text-white text-[12px] font-bold">
+                  📷 사진 선택
+                  <input id="petPhotoFileInput" type="file" accept="image/*" class="hidden" onchange="window.handlePetPhotoChange(this)" />
+                </label>
+                <button id="petPhotoRemoveBtn" type="button" onclick="window.clearPetPhoto()"
+                        class="press-effect px-2.5 py-1.5 rounded-xl bg-white border border-toss-border text-rose-500 text-[12px] font-bold ${curPhoto ? '' : 'hidden'}">
+                  사진 삭제
+                </button>
+              </div>
+            </div>
+            <input id="petPhotoData" name="photo" type="hidden" value="${esc(curPhoto)}" />
+          </div>
+
           <div>
-            <label class="text-[12px] font-bold text-toss-sub">아이콘</label>
+            <label class="text-[12px] font-bold text-toss-sub">동물 종류 *</label>
+            <div class="flex flex-wrap gap-1.5 mt-1.5">
+              ${speciesPresets.map(sp => `
+                <button type="button" onclick="window.pickPetSpecies('${esc(sp.label)}', '${sp.emoji}')"
+                        class="press-effect px-2.5 py-1.5 rounded-xl bg-toss-bg hover:bg-carrot-light text-[12px] font-bold text-toss-text">
+                  ${sp.emoji} ${esc(sp.label)}
+                </button>
+              `).join('')}
+            </div>
+            <input id="petSpeciesInput" name="species" type="text" required value="${esc(curSpecies)}" placeholder="직접 입력 가능 (예: 고양이, 강아지, 고슴도치)"
+                   class="w-full mt-2 px-3.5 py-2.5 rounded-xl bg-toss-bg font-semibold text-toss-text focus:outline-none focus:ring-2 focus:ring-carrot" />
+          </div>
+
+          <div>
+            <label class="text-[12px] font-bold text-toss-sub">기본 아이콘 (사진 미등록 시 표시)</label>
             <div class="grid grid-cols-6 gap-2 mt-1.5">
               ${emojis.map(em => `
                 <label class="cursor-pointer">
-                  <input type="radio" name="emoji" value="${em}" class="peer hidden" ${curEmoji === em ? 'checked' : ''} />
+                  <input type="radio" name="emoji" value="${em}" class="peer hidden" ${curEmoji === em ? 'checked' : ''} onchange="window.syncPetEmojiPreview(this.value)" />
                   <div class="py-2 rounded-xl bg-toss-bg text-center text-[20px] peer-checked:bg-carrot-light peer-checked:ring-2 peer-checked:ring-carrot">${em}</div>
                 </label>
               `).join('')}
             </div>
           </div>
+
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="text-[12px] font-bold text-toss-sub">이름 *</label>
-              <input name="name" type="text" required value="${esc(cat?.name || '')}" placeholder="예: 나비"
+              <input name="name" type="text" required value="${esc(cat?.name || '')}" placeholder="예: 나비, 초코"
                      class="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-toss-bg font-semibold text-toss-text focus:outline-none focus:ring-2 focus:ring-carrot" />
             </div>
             <div>
               <label class="text-[12px] font-bold text-toss-sub">품종</label>
-              <input name="breed" type="text" value="${esc(cat?.breed || '')}" placeholder="예: 코숏"
+              <input name="breed" type="text" value="${esc(cat?.breed || '')}" placeholder="예: 코숏, 말티즈, 푸들"
                      class="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-toss-bg font-semibold text-toss-text focus:outline-none focus:ring-2 focus:ring-carrot" />
             </div>
           </div>
+
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="text-[12px] font-bold text-toss-sub">생일</label>
@@ -1349,11 +1492,13 @@
                      class="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-toss-bg font-semibold text-toss-text focus:outline-none focus:ring-2 focus:ring-carrot" />
             </div>
           </div>
+
           <div>
             <label class="text-[12px] font-bold text-toss-sub">성별 / 중성화</label>
             <input name="gender" type="text" value="${esc(cat?.gender || '')}" placeholder="남아(중성화)"
                    class="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-toss-bg font-semibold text-toss-text focus:outline-none focus:ring-2 focus:ring-carrot" />
           </div>
+
           <div>
             <label class="text-[12px] font-bold text-toss-sub">대표 색상</label>
             <div class="flex items-center gap-2.5 mt-1.5">
@@ -1365,11 +1510,13 @@
               `).join('')}
             </div>
           </div>
+
           <div>
-            <label class="text-[12px] font-bold text-toss-sub">특이사항 / 메모</label>
-            <textarea name="memo" rows="2" placeholder="알레르기, 좋아하는 간식 등"
+            <label class="text-[12px] font-bold text-toss-sub">간단한 메모 / 특이사항 <span class="font-normal text-toss-muted">(홈 프로필에 한 줄로 표시돼요)</span></label>
+            <textarea name="memo" rows="2" placeholder="예: 닭고기 알레르기, 하루 2번 급여, 츄르 좋아함"
                       class="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-toss-bg font-semibold text-toss-text focus:outline-none focus:ring-2 focus:ring-carrot">${esc(cat?.memo || '')}</textarea>
           </div>
+
           <div class="flex gap-2 pt-2">
             ${isEdit ? `<button type="button" onclick="window.deleteCat('${esc(catId)}')" class="press-effect px-4 py-3.5 rounded-2xl bg-rose-50 text-rose-600 text-[14px] font-bold">삭제</button>` : ''}
             <button type="submit" class="press-effect flex-1 py-3.5 rounded-2xl bg-carrot text-white text-[15px] font-extrabold">저장하기</button>
@@ -1385,6 +1532,8 @@
       const existingIdx = state.cats.findIndex(c => c.id === id);
       const data = {
         id,
+        species: String(fd.get('species') || '고양이').trim(),
+        photo: String(fd.get('photo') || '').trim(),
         name: String(fd.get('name') || '').trim(),
         emoji: String(fd.get('emoji') || '🐱'),
         breed: String(fd.get('breed') || '').trim(),
@@ -1404,7 +1553,7 @@
     };
 
     window.deleteCat = async function (catId) {
-      if (!confirm('이 고양이 프로필을 삭제할까요?')) return;
+      if (!confirm('이 반려동물 프로필을 삭제할까요?')) return;
       state.cats = state.cats.filter(c => c.id !== catId);
       window.closeSheet();
       renderAll();
