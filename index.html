@@ -129,7 +129,7 @@
       text-align: center;
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
     }
-        /* ==================== 1안 데스크탑 UI (768px 이상 자동 전환) ==================== */
+        /* ==================== 1안 데스크탑 UI (768px 이상 자동 전환 · 공백 버그 수정) ==================== */
     #desktopSidebar,
     #desktopTopHeader {
       display: none;
@@ -151,7 +151,7 @@
         background-color: #F2F4F6 !important;
       }
 
-      /* 데스크탑 좌측 사이드바 & 상단 인사말 바 표시 */
+      /* 데스크탑 좌측 고정 사이드바 */
       #desktopSidebar {
         display: flex !important;
         flex-direction: column;
@@ -168,12 +168,13 @@
         z-index: 30;
       }
 
+      /* 데스크탑 상단 인사말 바 */
       #desktopTopHeader {
         display: flex !important;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 24px 28px 12px 28px;
+        padding: 24px 28px 14px 28px;
       }
 
       /* 모바일 전용 헤더 & 하단 탭바 숨김 */
@@ -185,7 +186,7 @@
 
       /* 우측 메인 컨텐츠 여백 정리 */
       #mainContent {
-        padding: 8px 28px 44px 28px !important;
+        padding: 6px 28px 44px 28px !important;
       }
 
       /* 모바일 바텀시트를 데스크탑 중앙 팝업 모달로 전환 */
@@ -209,46 +210,14 @@
       }
     }
 
-    /* 데스크탑 넓은 화면(1024px 이상): 홈 7:5 벤토 그리드 & 캘린더 2단 분할 */
+    /* 캘린더 탭 데스크탑 2단 분할 (빈 공간 방지: align-content: start 필수) */
     @media (min-width: 1024px) {
-      #mainContent[data-tab="home"] {
-        display: grid !important;
-        grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
-        gap: 16px !important;
-        align-items: start !important;
-      }
-      #mainContent[data-tab="home"] > * {
-        margin-top: 0 !important;
-      }
-      /* 좌측 7컬럼: 반려가족 프로필(상단) + 다가오는 일정(하단) */
-      #mainContent[data-tab="home"] > section:nth-of-type(1) {
-        grid-column: 1 / span 7 !important;
-        grid-row: 1 !important;
-      }
-      #mainContent[data-tab="home"] > section:nth-of-type(3) {
-        grid-column: 1 / span 7 !important;
-        grid-row: 2 / span 2 !important;
-      }
-      /* 우측 5컬럼: 3초 퀵 기록(상단) + 가계부 요약(중단) + QR·공유(하단) */
-      #mainContent[data-tab="home"] > section:nth-of-type(2) {
-        grid-column: 8 / span 5 !important;
-        grid-row: 1 !important;
-      }
-      #mainContent[data-tab="home"] > section:nth-of-type(4) {
-        grid-column: 8 / span 5 !important;
-        grid-row: 2 !important;
-      }
-      #mainContent[data-tab="home"] > section:nth-of-type(5) {
-        grid-column: 8 / span 5 !important;
-        grid-row: 3 !important;
-      }
-
-      /* 캘린더 탭: 좌측 월간 달력(7컬럼) + 우측 선택일 일정(5컬럼) */
       #mainContent[data-tab="calendar"] {
         display: grid !important;
         grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
         gap: 16px !important;
         align-items: start !important;
+        align-content: start !important;
       }
       #mainContent[data-tab="calendar"] > * {
         margin-top: 0 !important;
@@ -261,6 +230,7 @@
         grid-column: 8 / span 5 !important;
       }
     }
+
   </style>
 </head>
 <body>
@@ -1042,127 +1012,276 @@
       else if (currentTab === 'ledger') renderLedgerView(main);
     }
 
-    // ---------- 1) 홈 화면 ----------
+       // ---------- 1) 홈 화면 (시안 1안 토스형 대시보드 + 모바일 반응형 완성본) ----------
     function renderHomeView(main) {
       const today = todayStr();
       const thisYm = today.slice(0, 7);
+      const curMonthNum = Number(thisYm.split('-')[1]) || (new Date().getMonth() + 1);
 
-      const upcoming = state.schedules
+      const schedules = Array.isArray(state.schedules) ? state.schedules : [];
+      const expenses = Array.isArray(state.expenses) ? state.expenses : [];
+      const medicals = Array.isArray(state.medicals) ? state.medicals : [];
+      const cats = Array.isArray(state.cats) ? state.cats : [];
+
+      const meName = (state.settings && state.settings.meName) ? state.settings.meName : '창수';
+      const spName = (state.settings && state.settings.spouseName) ? state.settings.spouseName : '연우';
+
+      // 1. 일정 집계
+      const upcomingAll = schedules
         .filter(s => !s.done && sStr(s.date) >= today)
-        .sort((a, b) => (sStr(a.date) + sStr(a.time)).localeCompare(sStr(b.date) + sStr(b.time)))
-        .slice(0, 4);
+        .sort((a, b) => (sStr(a.date) + sStr(a.time)).localeCompare(sStr(b.date) + sStr(b.time)));
+      const todayRemainCount = upcomingAll.filter(s => sStr(s.date) === today).length;
+      const upcoming = upcomingAll.slice(0, 4);
 
-      const monthExpenses = state.expenses.filter(e => sStr(e.date).startsWith(thisYm));
+      // 2. 이번 달 지출 및 분담 비율 · 도넛 차트 집계
+      const monthExpenses = expenses.filter(e => sStr(e.date).startsWith(thisYm));
       const monthTotal = monthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+      const meTotal = monthExpenses.filter(e => (e.payer || e.author || 'me') === 'me').reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+      const spTotal = monthExpenses.filter(e => (e.payer || e.author) === 'spouse').reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+      const mePct = monthTotal > 0 ? Math.round((meTotal / monthTotal) * 100) : 50;
 
-      const catsHtml = state.cats.map(c => {
+      // 전월 지출 비교 배지 계산
+      const curD = new Date();
+      const prevD = new Date(curD.getFullYear(), curD.getMonth() - 1, 1);
+      const prevYm = `${prevD.getFullYear()}-${String(prevD.getMonth() + 1).padStart(2, '0')}`;
+      const prevTotal = expenses.filter(e => sStr(e.date).startsWith(prevYm)).reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+      let spendBadge = `이번 달 ${monthExpenses.length}건`;
+      if (prevTotal > 0 && monthTotal > 0) {
+        const diffPct = Math.round(((monthTotal - prevTotal) / prevTotal) * 100);
+        spendBadge = diffPct <= 0 ? `전월 대비 ${diffPct}%` : `전월 대비 +${diffPct}%`;
+      }
+
+      // 카테고리별 도넛 차트 SVG 생성
+      const catColorMap = {
+        food: { label: '사료/간식', color: '#FF6F0F' },
+        medical: { label: '병원비', color: '#EF4444' },
+        litter: { label: '모래/패드', color: '#3182F6' },
+        toy: { label: '장난감/용품', color: '#8B5CF6' },
+        grooming: { label: '미용/목욕', color: '#10B981' },
+        etc: { label: '기타', color: '#64748B' }
+      };
+      const fallbackPalette = ['#FF6F0F', '#EF4444', '#3182F6', '#8B5CF6', '#10B981', '#F59E0B'];
+      const catSumMap = {};
+      monthExpenses.forEach(e => {
+        const rawKey = sStr(e.category || '기타').trim() || '기타';
+        catSumMap[rawKey] = (catSumMap[rawKey] || 0) + (Number(e.amount) || 0);
+      });
+      const donutSlices = Object.keys(catSumMap)
+        .map((k, idx) => {
+          const preset = catColorMap[k];
+          return {
+            label: preset ? preset.label : k,
+            color: preset ? preset.color : fallbackPalette[idx % fallbackPalette.length],
+            amount: catSumMap[k]
+          };
+        })
+        .filter(s => s.amount > 0)
+        .sort((a, b) => b.amount - a.amount);
+
+      const donutR = 42;
+      const donutCirc = 2 * Math.PI * donutR;
+      let donutOffset = 0;
+      const donutArcs = donutSlices.map(sl => {
+        const len = monthTotal > 0 ? (sl.amount / monthTotal) * donutCirc : 0;
+        const circle = `<circle cx="56" cy="56" r="${donutR}" fill="none" stroke="${sl.color}" stroke-width="15" stroke-dasharray="${len} ${donutCirc - len}" stroke-dashoffset="${-donutOffset}" transform="rotate(-90 56 56)" />`;
+        donutOffset += len;
+        return circle;
+      }).join('');
+      const donutCenterText = monthTotal >= 10000
+        ? (monthTotal % 10000 === 0 ? `${monthTotal / 10000}만원` : `${(monthTotal / 10000).toFixed(1)}만원`)
+        : `${monthTotal.toLocaleString('ko-KR')}원`;
+
+      // 3. 반려가족 종류별 요약 & 최근 병원 방문 집계 (KPI 카드용)
+      const speciesCounts = {};
+      cats.forEach(c => {
+        const sp = sStr(c.species || '고양이').trim() || '고양이';
+        speciesCounts[sp] = (speciesCounts[sp] || 0) + 1;
+      });
+      const speciesSummary = Object.entries(speciesCounts).map(([k, v]) => `${k} ${v}`).join(' · ') || '프로필을 등록해 보세요';
+
+      const sortedMeds = [...medicals].sort((a, b) => sStr(b.date).localeCompare(sStr(a.date)));
+      const latestMed = sortedMeds[0] || null;
+      const latestMedCat = latestMed ? getCatById(latestMed.catId) : null;
+      const latestHospitalTitle = latestMed ? sStr(latestMed.hospital || '병원 방문') : '기록 없음';
+      const latestHospitalSub = latestMed
+        ? `${latestMedCat ? latestMedCat.name + ' · ' : ''}${sStr(latestMed.date).slice(5)}`
+        : '병원진료 탭에서 기록';
+
+      // 4. 시안 1안 스타일: 가로형 반려가족 프로필 카드
+      const catsHtml = cats.map(c => {
         const age = calcAge(c.birth);
         const shortMemo = sStr(c.memo).replace(/\s+/g, ' ').trim();
+        const petColor = getCatColor(c.color);
         const avatarHtml = c.photo
-          ? `<img src="${esc(c.photo)}" alt="${esc(c.name)}" class="w-11 h-11 rounded-2xl object-cover border border-toss-border/70 shadow-sm shrink-0" />`
-          : `<span class="w-11 h-11 rounded-2xl flex items-center justify-center text-[22px] shrink-0" style="background:${esc(getCatColor(c.color))}1A">${esc(c.emoji || '🐱')}</span>`;
+          ? `<img src="${esc(c.photo)}" alt="${esc(c.name)}" class="w-14 h-14 rounded-[18px] object-cover border border-toss-border/70 shadow-sm shrink-0" />`
+          : `<span class="w-14 h-14 rounded-[18px] flex items-center justify-center text-[26px] shrink-0" style="background:${esc(petColor)}1A">${esc(c.emoji || '🐱')}</span>`;
+        const line1 = [sStr(c.breed), c.weight ? `${sStr(c.weight)}kg` : ''].filter(Boolean).join(' · ') || '체중 미입력';
+        const line2 = [age, sStr(c.gender)].filter(Boolean).join(' · ');
 
         return `
           <button type="button" onclick="window.openCatModal('${esc(c.id)}')"
-                  class="press-effect bg-white rounded-[22px] p-3.5 text-left shadow-[0_2px_12px_rgba(0,0,0,0.03)] border border-transparent hover:border-toss-border flex flex-col justify-between min-h-[124px] min-w-0">
-            <div class="flex items-start justify-between w-full gap-1.5">
+                  class="press-effect w-full text-left p-4 rounded-[22px] bg-toss-bg/65 hover:bg-white border border-transparent hover:border-toss-border hover:shadow-[0_4px_16px_rgba(25,31,40,0.06)] transition-all flex flex-col gap-2.5 min-w-0">
+            <div class="flex items-center gap-3 w-full min-w-0">
               ${avatarHtml}
-              <div class="flex items-center gap-1.5 pt-0.5">
-                <span class="px-1.5 py-0.5 rounded-md bg-toss-bg text-[10px] font-bold text-toss-sub">${esc(c.species || '고양이')}</span>
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${esc(getCatColor(c.color))}"></span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <p class="text-[16px] font-extrabold text-toss-text truncate">${esc(c.name)}</p>
+                  <span class="px-1.5 py-0.5 rounded-md bg-white text-[10px] font-bold text-toss-sub border border-toss-border/70 shrink-0">${esc(c.species || '고양이')}</span>
+                  <span class="w-2.5 h-2.5 rounded-full ml-auto shrink-0" style="background:${esc(petColor)}"></span>
+                </div>
+                <p class="text-[12px] font-semibold text-toss-sub mt-0.5 truncate">${esc(line1)}</p>
+                ${line2 ? `<p class="text-[11px] font-medium text-toss-muted truncate mt-0.5">${esc(line2)}</p>` : ''}
               </div>
             </div>
-            <div class="mt-2.5 w-full min-w-0">
-              <p class="text-[15px] font-extrabold text-toss-text truncate">${esc(c.name)}</p>
-              <p class="text-[11px] font-medium text-toss-sub truncate mt-0.5">
-                ${c.weight ? `${esc(c.weight)}kg` : '체중 미입력'}${age ? ` · ${esc(age)}` : ''}
-              </p>
-              ${shortMemo ? `<p class="mt-2 px-2 py-1 rounded-lg bg-toss-bg text-[11px] font-medium text-toss-sub truncate">📝 ${esc(shortMemo)}</p>` : ''}
-            </div>
+            ${shortMemo ? `<div class="px-3 py-1.5 rounded-xl bg-white text-[12px] font-medium text-toss-text/80 truncate border border-toss-border/50 w-full">📝 ${esc(shortMemo)}</div>` : ''}
           </button>
         `;
       }).join('');
 
+      // 5. 3초 퀵 기록 버튼
       const quickHtml = QUICK_RECORDS.map(q => `
         <button type="button" onclick="window.openQuickSchedule('${esc(q.title)}')"
-                class="press-effect bg-toss-bg hover:bg-carrot-light rounded-2xl py-2.5 px-1 flex flex-col items-center justify-center gap-1 min-w-0">
-          <span class="text-[20px] leading-none">${q.icon}</span>
-          <span class="text-[11px] sm:text-[12px] font-bold text-toss-text tracking-tight leading-tight text-center break-keep">${esc(q.label)}</span>
+                class="press-effect bg-toss-bg hover:bg-carrot-light rounded-2xl py-3 px-1 flex flex-col items-center justify-center gap-1.5 min-w-0 group">
+          <span class="text-[22px] leading-none group-hover:scale-110 transition-transform">${q.icon}</span>
+          <span class="text-[11px] font-bold text-toss-text tracking-tight leading-tight text-center break-keep">${esc(q.label)}</span>
         </button>
       `).join('');
 
+      // 6. 시안 1안 스타일: 라운드 카드형 다가오는 일정 목록
       const upcomingHtml = upcoming.length ? upcoming.map(s => {
         const catIds = Array.isArray(s.catIds) ? s.catIds : [];
         const catBadges = catIds.map(cid => {
           const cat = getCatById(cid);
           return cat ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold" style="background:${esc(getCatColor(cat.color))}1A;color:${esc(getCatColor(cat.color))}">${esc(cat.name)}</span>` : '';
         }).join('');
+        const memoLine = sStr(s.memo).trim();
         return `
-          <div class="flex items-center gap-3 py-2.5 border-b border-toss-bg last:border-0">
+          <div class="flex items-start gap-3 p-3.5 rounded-2xl bg-toss-bg/60 hover:bg-toss-bg transition-colors">
             <button type="button" onclick="window.toggleScheduleDone('${esc(s.id)}')"
-                    class="press-effect w-6 h-6 rounded-full border-2 border-toss-border flex items-center justify-center shrink-0 text-white hover:border-carrot">
+                    class="press-effect mt-0.5 w-5 h-5 rounded-full border-2 border-toss-border bg-white flex items-center justify-center shrink-0 hover:border-carrot">
             </button>
             <div class="flex-1 min-w-0 cursor-pointer" onclick="window.openScheduleModal('${esc(s.id)}')">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <p class="text-[14px] font-bold text-toss-text truncate">${esc(s.title)}</p>
+                ${s.medicalId ? `<span class="px-1.5 py-0.5 rounded-md bg-toss-blueLight text-toss-blue text-[10px] font-bold">진료연동</span>` : ''}
                 ${catBadges}
               </div>
-              <p class="text-[11px] text-toss-sub mt-0.5">${esc(s.date)}${s.time ? ' ' + esc(s.time) : ''} · ${esc(getAuthorName(s.author))}</p>
+              ${memoLine ? `<p class="text-[12px] text-toss-sub mt-0.5 truncate">${esc(memoLine)}</p>` : ''}
+              <p class="text-[11px] text-toss-sub/90 mt-1">${esc(s.date)}${s.time ? ' · ' + esc(s.time) : ''} · ${esc(getAuthorName(s.author))}</p>
             </div>
           </div>
         `;
       }).join('') : `
-        <p class="text-[13px] text-toss-sub text-center py-4">예정된 일정이 없어요. 3초 퀵 기록으로 추가해 보세요!</p>
+        <div class="py-8 text-center rounded-2xl bg-toss-bg/50">
+          <p class="text-[13px] font-medium text-toss-sub">예정된 일정이 없어요. 3초 퀵 기록으로 바로 추가해 보세요!</p>
+        </div>
       `;
 
       main.innerHTML = `
-        <!-- 우리집 냥이 프로필 -->
-        <section class="space-y-2.5">
-          <div class="flex items-center justify-between px-1">
-            <h2 class="text-[16px] font-extrabold text-toss-text">우리집 반려가족 <span class="text-carrot">${state.cats.length}</span></h2>
-            <button type="button" onclick="window.openCatModal()" class="press-effect text-[12px] font-bold text-toss-sub hover:text-carrot">+ 반려동물 추가</button>
+        <div class="space-y-4">
+          <!-- [데스크탑 전용] 상단 KPI 요약 4카드 (시안 1안 핵심) -->
+          <div class="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            <div onclick="window.switchTab('ledger')" class="press-effect cursor-pointer bg-white rounded-[22px] p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] hover:shadow-[0_6px_24px_rgba(25,31,40,0.07)]">
+              <p class="text-[12px] font-bold text-toss-sub">${curMonthNum}월 우리집 지출</p>
+              <p class="text-[24px] font-extrabold text-toss-text tracking-tight mt-1">${fmtMoney(monthTotal)}</p>
+              <span class="inline-block mt-1.5 px-2 py-0.5 rounded-lg bg-toss-blueLight text-toss-blue text-[11px] font-bold">${esc(spendBadge)}</span>
+            </div>
+            <div onclick="window.switchTab('calendar')" class="press-effect cursor-pointer bg-white rounded-[22px] p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] hover:shadow-[0_6px_24px_rgba(25,31,40,0.07)]">
+              <p class="text-[12px] font-bold text-toss-sub">다가오는 케어 일정</p>
+              <p class="text-[24px] font-extrabold text-toss-text tracking-tight mt-1">${upcomingAll.length}건</p>
+              <span class="inline-block mt-1.5 px-2 py-0.5 rounded-lg bg-carrot-light text-carrot text-[11px] font-bold">${todayRemainCount > 0 ? `오늘 ${todayRemainCount}건 남음` : '오늘 일정 완료'}</span>
+            </div>
+            <div onclick="window.openCatModal()" class="press-effect cursor-pointer bg-white rounded-[22px] p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] hover:shadow-[0_6px_24px_rgba(25,31,40,0.07)]">
+              <p class="text-[12px] font-bold text-toss-sub">등록된 반려가족</p>
+              <p class="text-[24px] font-extrabold text-toss-text tracking-tight mt-1">${cats.length}마리</p>
+              <span class="inline-block mt-1.5 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold truncate max-w-full">${esc(speciesSummary)}</span>
+            </div>
+            <div onclick="window.switchTab('medical')" class="press-effect cursor-pointer bg-white rounded-[22px] p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] hover:shadow-[0_6px_24px_rgba(25,31,40,0.07)]">
+              <p class="text-[12px] font-bold text-toss-sub">최근 병원 방문</p>
+              <p class="text-[20px] font-extrabold text-toss-text tracking-tight mt-1.5 truncate">${esc(latestHospitalTitle)}</p>
+              <span class="inline-block mt-1.5 px-2 py-0.5 rounded-lg bg-toss-bg text-toss-sub text-[11px] font-bold truncate max-w-full">${esc(latestHospitalSub)}</span>
+            </div>
           </div>
-          <div class="grid grid-cols-2 gap-2.5">${catsHtml}</div>
-        </section>
 
-        <!-- 3초 퀵 기록 (4열 × 2행 잘림 없음) -->
-        <section class="bg-white rounded-[24px] p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-[15px] font-extrabold text-toss-text">⚡ 3초 퀵 기록</h2>
-            <span class="text-[11px] font-medium text-toss-sub">누르면 바로 캘린더 등록</span>
+          <!-- 2단 벤토 메인 그리드 (좌측 7컬럼 : 우측 5컬럼 · 공백 없음) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- 좌측 7컬럼: 우리집 반려가족 + 다가오는 케어 일정 -->
+            <div class="lg:col-span-7 space-y-4 min-w-0">
+              <section class="bg-white rounded-[26px] p-4 sm:p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] space-y-3.5">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-[17px] font-extrabold text-toss-text">우리집 반려가족 <span class="text-carrot">${cats.length}</span></h2>
+                  <button type="button" onclick="window.openCatModal()" class="press-effect text-[12px] font-bold text-toss-sub hover:text-carrot">+ 반려동물 추가</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${catsHtml}</div>
+              </section>
+
+              <section class="bg-white rounded-[26px] p-4 sm:p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] space-y-3">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-[17px] font-extrabold text-toss-text">📅 다가오는 케어 일정</h2>
+                  <button type="button" onclick="window.switchTab('calendar')" class="press-effect text-[12px] font-bold text-toss-blue hover:underline">캘린더 전체보기 →</button>
+                </div>
+                <div class="space-y-2">${upcomingHtml}</div>
+              </section>
+            </div>
+
+            <!-- 우측 5컬럼: 3초 퀵 기록 + 도넛 차트 가계부 요약 + 오렌지 QR·공유 배너 -->
+            <div class="lg:col-span-5 space-y-4 min-w-0">
+              <section class="bg-white rounded-[26px] p-4 sm:p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] space-y-3.5">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-[16px] font-extrabold text-toss-text">⚡ 3초 퀵 기록</h2>
+                  <span class="text-[11px] font-semibold text-toss-sub">누르면 바로 캘린더 등록</span>
+                </div>
+                <div class="grid grid-cols-4 gap-2">${quickHtml}</div>
+              </section>
+
+              <section onclick="window.switchTab('ledger')" class="press-effect cursor-pointer bg-white rounded-[26px] p-4 sm:p-5 shadow-[0_2px_16px_rgba(25,31,40,0.04)] space-y-4">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-[16px] font-extrabold text-toss-text">💰 ${curMonthNum}월 가계부 요약</h2>
+                  <span class="text-[12px] font-bold text-toss-sub hover:text-carrot">상세 →</span>
+                </div>
+                <div class="flex items-center gap-4">
+                  <svg viewBox="0 0 112 112" class="w-28 h-28 shrink-0">
+                    <circle cx="56" cy="56" r="${donutR}" fill="none" stroke="#F2F4F6" stroke-width="15" />
+                    ${donutArcs}
+                    <text x="56" y="52" text-anchor="middle" font-size="9" font-weight="600" fill="#8B95A1">이번 달</text>
+                    <text x="56" y="66" text-anchor="middle" font-size="11" font-weight="800" fill="#191F28">${esc(donutCenterText)}</text>
+                  </svg>
+                  <div class="flex-1 min-w-0 space-y-1.5">
+                    ${donutSlices.length ? donutSlices.slice(0, 4).map(sl => `
+                      <div class="flex items-center justify-between text-[12px] gap-2">
+                        <span class="font-bold text-toss-text/80 truncate flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full shrink-0" style="background:${sl.color}"></span>${esc(sl.label)}
+                        </span>
+                        <span class="font-extrabold text-toss-text shrink-0">${fmtMoney(sl.amount)}</span>
+                      </div>
+                    `).join('') : `<p class="text-[12px] text-toss-sub">이번 달 지출 내역이 아직 없어요.</p>`}
+                  </div>
+                </div>
+                <div class="bg-toss-bg rounded-2xl p-3 space-y-1.5">
+                  <div class="flex justify-between text-[12px] font-extrabold">
+                    <span class="text-carrot">${esc(meName)} ${fmtMoney(meTotal)}</span>
+                    <span class="text-toss-blue">${esc(spName)} ${fmtMoney(spTotal)}</span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-toss-blue/20 overflow-hidden flex">
+                    <div class="h-full bg-carrot transition-all" style="width:${mePct}%"></div>
+                    <div class="h-full bg-toss-blue flex-1"></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="bg-gradient-to-br from-[#FF6F0F] to-[#FF8A3D] rounded-[26px] p-5 text-white shadow-[0_4px_18px_rgba(255,111,15,0.22)] flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-[15px] font-extrabold">모바일 앱 · QR 공유</p>
+                  <p class="text-[12px] text-white/85 mt-0.5">스마트폰에 앱처럼 설치하고 같이 써요</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="window.openShareModal('qr')" class="press-effect px-3 py-2.5 rounded-2xl bg-white/20 hover:bg-white/30 text-white text-[13px] font-extrabold">QR</button>
+                  <button type="button" onclick="window.openShareModal('share')" class="press-effect px-4 py-2.5 rounded-2xl bg-white text-carrot text-[13px] font-extrabold shadow-sm">열기</button>
+                </div>
+              </section>
+            </div>
           </div>
-          <div class="grid grid-cols-4 gap-2">${quickHtml}</div>
-        </section>
-
-        <!-- 다가오는 일정 -->
-        <section class="bg-white rounded-[24px] p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-          <div class="flex items-center justify-between mb-1">
-            <h2 class="text-[15px] font-extrabold text-toss-text">📅 다가오는 일정</h2>
-            <button type="button" onclick="window.switchTab('calendar')" class="text-[12px] font-bold text-toss-sub">전체보기 →</button>
-          </div>
-          <div>${upcomingHtml}</div>
-        </section>
-
-        <!-- 이번 달 가계부 요약 -->
-        <section onclick="window.switchTab('ledger')" class="press-effect cursor-pointer bg-white rounded-[24px] p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between">
-          <div>
-            <p class="text-[12px] font-semibold text-toss-sub">${nowInit.getMonth() + 1}월 우리집 냥이 지출</p>
-            <p class="text-[22px] font-extrabold text-toss-text mt-0.5 tracking-tight">${fmtMoney(monthTotal)}</p>
-          </div>
-          <span class="px-3.5 py-2 rounded-2xl bg-carrot-light text-carrot text-[13px] font-bold">결산 보기</span>
-        </section>
-
-        <!-- 앱 QR 보기 & 공유하기 버튼 -->
-        <section class="grid grid-cols-2 gap-2.5">
-          <button type="button" onclick="window.openShareModal('qr')" class="press-effect bg-white rounded-[22px] p-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-center gap-2 text-toss-text">
-            <span class="w-8 h-8 rounded-xl bg-toss-bg flex items-center justify-center text-[16px]">📱</span>
-            <span class="text-[14px] font-bold">QR 보기</span>
-          </button>
-          <button type="button" onclick="window.openShareModal('share')" class="press-effect bg-white rounded-[22px] p-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-center gap-2 text-toss-text">
-            <span class="w-8 h-8 rounded-xl bg-carrot-light flex items-center justify-center text-[16px]">🔗</span>
-            <span class="text-[14px] font-bold">공유하기</span>
-          </button>
-        </section>
+        </div>
       `;
     }
 
