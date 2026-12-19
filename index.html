@@ -6,7 +6,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="냥로그" />
+  <meta name="apple-mobile-web-app-title" content="냥멍로그" />
   <meta name="format-detection" content="telephone=no" />
   <meta name="theme-color" content="#F2F4F6" />
   <title>냥멍로그 (NMLog) - 우리집 냥멍이 5마리 관리</title>
@@ -242,7 +242,7 @@
         <div class="flex items-center gap-2.5 px-1.5 cursor-pointer" onclick="window.deskQuickAction('settings')">
           <div class="w-9 h-9 rounded-xl bg-[#FF6F0F] flex items-center justify-center text-white shadow-sm shrink-0 text-[18px]">🐾</div>
           <div class="min-w-0">
-            <p class="text-[20px] font-extrabold tracking-tight text-[#191F28] leading-none">냥로그</p>
+            <p class="text-[20px] font-extrabold tracking-tight text-[#191F28] leading-none">냥멍로그</p>
             <div class="flex items-center gap-1 mt-1">
               <span id="deskSyncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
               <span id="deskSyncText" class="text-[11px] font-medium text-[#8B95A1] truncate">불러오는 중...</span>
@@ -324,7 +324,7 @@
           </svg>
         </div>
         <div>
-          <h1 class="text-[19px] font-bold tracking-tight text-toss-text leading-none">냥로그</h1>
+          <h1 class="text-[19px] font-bold tracking-tight text-toss-text leading-none">냥멍로그</h1>
           <div class="flex items-center gap-1 mt-0.5 cursor-pointer" onclick="window.openSettingsModal && window.openSettingsModal()">
             <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
             <span id="syncText" class="text-[11px] font-medium text-toss-sub">불러오는 중...</span>
@@ -360,7 +360,7 @@
     <main id="mainContent" class="flex-1 px-4 pt-1 pb-6 space-y-4">
       <div id="bootLoaderCard" class="initial-loader">
         <p style="font-size: 28px; margin: 0 0 8px;">🐾</p>
-        <p style="font-size: 15px; font-weight: 700; color: #191F28; margin: 0;">냥로그를 불러오는 중이에요...</p>
+        <p style="font-size: 15px; font-weight: 700; color: #191F28; margin: 0;">냥멍로그를 불러오는 중이에요...</p>
         <p id="bootHelpText" style="font-size: 12px; color: #8B95A1; margin: 6px 0 0;">잠시만 기다려 주세요</p>
         <div id="bootRecoveryWrap" style="display: none; margin-top: 16px;">
           <button type="button" onclick="window.__nyangHardReload()" style="background: #FF6F0F; color: #FFFFFF; border: none; border-radius: 14px; padding: 11px 18px; font-size: 13px; font-weight: 700; cursor: pointer;">
@@ -524,7 +524,7 @@
           window.updateInstallButtonUI();
         }
         if (typeof window.showToast === 'function') {
-          window.showToast('냥로그 앱 설치가 완료되었어요! 🎉');
+          window.showToast('냥멍로그 앱 설치가 완료되었어요! 🎉');
         }
       });
 
@@ -546,7 +546,7 @@
             var choice = await window.deferredInstallPrompt.userChoice;
             if (choice && choice.outcome === 'accepted') {
               window.deferredInstallPrompt = null;
-              notify('홈 화면에 냥로그 앱을 설치하고 있어요!');
+              notify('홈 화면에 냥멍로그 앱을 설치하고 있어요!');
             }
           } catch (err) {
             notify('브라우저 메뉴(⋮) → [앱 설치]를 눌러 설치해 주세요.');
@@ -581,7 +581,7 @@
     })();
   </script>
 
-  <!-- 3. 냥로그 메인 앱 로직 (Firebase b-familylog 연동 + 전체 기능) -->
+  <!-- 3. 냥멍로그 메인 앱 로직 (Firebase b-familylog 연동 + 전체 기능) -->
   <script type="module">
     // ==================== Firebase 설정 (b-familylog) ====================
     const CUSTOM_FIREBASE_CONFIG = {
@@ -2693,7 +2693,7 @@ service cloud.firestore {
 
         addBanner(
           sumWs,
-          `🐾 냥로그 ${targetLabel} 결산 리포트`,
+          `🐾 냥멍로그 ${targetLabel} 결산 리포트`,
           `기간: ${start} ~ ${end}  |  총 ${targetItems.length}건  |  금액 합계: ${fmtMoney(targetTotal)}`,
           7
         );
@@ -2785,7 +2785,7 @@ service cloud.firestore {
           ];
           addBanner(
             ws,
-            '💰 냥로그 가계부 상세 내역',
+            '💰 냥멍로그 가계부 상세 내역',
             `기간: ${start} ~ ${end}  |  총 ${exps.length}건  |  금액 합계: ${fmtMoney(expTotal)}`,
             7
           );
@@ -2826,7 +2826,7 @@ service cloud.firestore {
           ];
           addBanner(
             ws,
-            '🏥 냥로그 병원진료 상세 내역',
+            '🏥 냥멍로그 병원진료 상세 내역',
             `기간: ${start} ~ ${end}  |  총 ${meds.length}건  |  진료비 합계: ${fmtMoney(medTotal)}`,
             8
           );
@@ -2865,7 +2865,7 @@ service cloud.firestore {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `냥로그_결산_${start}_${end}.xlsx`;
+        a.download = `냥멍로그_결산_${start}_${end}.xlsx`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -3020,12 +3020,12 @@ service cloud.firestore {
         <div class="flex flex-col items-center text-center py-2 space-y-4">
           ${hasValidUrl ? `
             <div class="p-4 bg-white rounded-[24px] border-2 border-toss-bg shadow-sm inline-flex items-center justify-center">
-              <img src="${qrImgUrl}" alt="냥로그 QR 코드" class="w-52 h-52 rounded-xl object-contain"
+              <img src="${qrImgUrl}" alt="냥멍로그 QR 코드" class="w-52 h-52 rounded-xl object-contain"
                    onerror="window.handleQrImgError(this)" />
             </div>
             <div>
               <p class="text-[15px] font-bold text-toss-text">스마트폰 카메라로 QR을 스캔하세요</p>
-              <p class="text-[12px] text-toss-sub mt-1">${esc(meName)} · ${esc(spName)} 냥로그 앱으로 바로 열려요</p>
+              <p class="text-[12px] text-toss-sub mt-1">${esc(meName)} · ${esc(spName)} 냥멍로그 앱으로 바로 열려요</p>
             </div>
             <div class="w-full bg-toss-bg rounded-2xl px-3 py-2 flex items-center gap-2">
               <input id="shareUrlInput" type="text" readonly value="${esc(appUrl)}" onclick="this.select()"
@@ -3044,7 +3044,7 @@ service cloud.firestore {
           ${hasValidUrl ? `
             <div class="bg-toss-bg rounded-2xl p-3 space-y-1.5">
               <div class="flex items-center justify-between">
-                <p class="text-[11px] font-bold text-toss-sub">우리집 냥로그 앱 주소</p>
+                <p class="text-[11px] font-bold text-toss-sub">우리집 냥멍로그 앱 주소</p>
                 <div class="flex items-center gap-2">
                   ${hasCustomSaved ? `<button type="button" onclick="window.resetCustomShareUrl()" class="text-[11px] font-semibold text-toss-muted underline">자동감지</button>` : ''}
                   <button type="button" onclick="window.editShareUrlManually()" class="text-[11px] font-semibold text-toss-sub underline">주소 수정</button>
@@ -3119,7 +3119,7 @@ service cloud.firestore {
 
       window.openSheet(`
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-[19px] font-bold text-toss-text">🐾 냥로그 공유 · QR</h3>
+          <h3 class="text-[19px] font-bold text-toss-text">🐾 냥멍로그 공유 · QR</h3>
           <button type="button" onclick="window.closeSheet()" class="text-toss-sub text-[14px] font-semibold">닫기</button>
         </div>
         <div class="grid grid-cols-2 gap-1 bg-toss-bg p-1 rounded-2xl mb-4">
@@ -3145,10 +3145,10 @@ service cloud.firestore {
       const catNames = state.cats.map(c => c.name).filter(Boolean).join(', ');
       return {
         url,
-        title: '냥로그 (NyangLog)',
-        shortText: `🐾 우리집 냥이(${catNames}) 관리 앱 '냥로그' 링크예요!`,
-        emailSubject: '[냥로그] 우리집 고양이 관리 앱 링크 공유',
-        emailBody: `안녕하세요!\n우리집 냥이들(${catNames})의 프로필, 캘린더, 병원진료, 가계부를 함께 관리하는 '냥로그' 앱 링크입니다.\n\n접속 링크: ${url}\n\n스마트폰 브라우저에서 열어서 '홈 화면에 추가' 하시면 앱처럼 바로 쓰실 수 있어요!`
+        title: '냥멍로그 (NyangLog)',
+        shortText: `🐾 우리집 냥이(${catNames}) 관리 앱 '냥멍로그' 링크예요!`,
+        emailSubject: '[냥멍로그] 우리집 고양이 관리 앱 링크 공유',
+        emailBody: `안녕하세요!\n우리집 냥이들(${catNames})의 프로필, 캘린더, 병원진료, 가계부를 함께 관리하는 '냥멍로그' 앱 링크입니다.\n\n접속 링크: ${url}\n\n스마트폰 브라우저에서 열어서 '홈 화면에 추가' 하시면 앱처럼 바로 쓰실 수 있어요!`
       };
     }
 
