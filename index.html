@@ -10,10 +10,32 @@
   <meta name="format-detection" content="telephone=no" />
   <meta name="theme-color" content="#F2F4F6" />
   <title>냥멍로그 (NMLog) - 우리집 냥멍이 5마리 관리</title>
-  <link rel="manifest" href="./manifest.json?v=3" />
+  <!-- PWA 정식 앱 설치 필수 연결 (PNG 아이콘 + 매니페스트) -->
+  <link rel="manifest" href="./manifest.json?v=4" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
   <link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+
+  <!-- 크롬 앱 설치 신호(beforeinstallprompt)를 Firebase 로딩 전에 즉시 포착 -->
+  <script>
+    window.__NYANG_INSTALL_PROMPT__ = null;
+    window.deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__NYANG_INSTALL_PROMPT__ = e;
+      window.deferredInstallPrompt = e;
+      if (typeof window.updateInstallButtonUI === 'function') {
+        window.updateInstallButtonUI();
+      }
+    });
+    window.addEventListener('appinstalled', function () {
+      window.__NYANG_INSTALL_PROMPT__ = null;
+      window.deferredInstallPrompt = null;
+      if (typeof window.updateInstallButtonUI === 'function') {
+        window.updateInstallButtonUI();
+      }
+    });
+  </script>
 
   <!-- 인라인 SVG 아이콘 (404 오류 방지 및 즉시 표시) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23FF6F0F'/%3E%3Ctext x='90' y='115' text-anchor='middle' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E" />
@@ -3403,6 +3425,198 @@ service cloud.firestore {
           e.preventDefault();
         }
         pressedOnBackdrop = false;
+      }, true);
+    })();
+  </script>
+    <!-- 크롬 원클릭 홈 화면 설치 & 무반응 방지 + 실시간 자가진단 패치 -->
+  <script>
+    (function () {
+      // 1. 서비스워커 최신 버전(v4) 즉시 등록
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        navigator.serviceWorker.register('./sw.js?v=4').catch(function () {});
+      }
+
+      window.isStandaloneApp = function () {
+        try {
+          return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+            || window.navigator.standalone === true;
+        } catch (e) {
+          return false;
+        }
+      };
+
+      // 2. 다운로드 버튼 안내 문구 자동 갱신
+      window.updateInstallButtonUI = function () {
+        var desc = document.getElementById('shareInstallDesc');
+        if (!desc) return;
+        if (window.isStandaloneApp()) {
+          desc.textContent = '✅ 이미 홈 화면에 앱으로 설치되어 있어요';
+        } else if (window.__NYANG_INSTALL_PROMPT__ || window.deferredInstallPrompt) {
+          desc.textContent = '⚡ 터치하면 바로 홈 화면에 앱으로 설치돼요!';
+        } else {
+          desc.textContent = '크롬·사파리에서 홈 화면에 앱으로 추가하기';
+        }
+      };
+
+      // 3. 어떤 팝업보다 위에 뜨는 전용 설치 안내/자가진단 모달 (무반응 원천 차단)
+      function closeInstallGuidePopup() {
+        var old = document.getElementById('nyangInstallGuideOverlay');
+        if (old) old.remove();
+      }
+
+      async function checkFileOk(path) {
+        try {
+          var res = await fetch(path, { cache: 'no-store' });
+          return res.ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function showInstallGuidePopup(title, descHtml, showDiag) {
+        closeInstallGuidePopup();
+        var overlay = document.createElement('div');
+        overlay.id = 'nyangInstallGuideOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(25,31,40,0.58);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(2px);';
+
+        overlay.innerHTML =
+          '<div style="width:100%;max-width:360px;background:#FFFFFF;border-radius:26px;padding:22px;box-shadow:0 16px 40px rgba(0,0,0,0.22);font-family:Pretendard,-apple-system,sans-serif;color:#191F28;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+              '<strong style="font-size:17px;font-weight:800;">' + title + '</strong>' +
+              '<button type="button" id="nyangGuideCloseX" style="border:none;background:#F2F4F6;color:#4E5968;border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;">닫기</button>' +
+            '</div>' +
+            '<div style="font-size:13px;line-height:1.6;color:#333D4B;">' + descHtml + '</div>' +
+            (showDiag ? '<div id="nyangPwaDiagBox" style="margin-top:12px;padding:10px 12px;border-radius:14px;background:#F2F4F6;font-size:12px;color:#4E5968;">🔍 설치 파일 상태 확인 중...</div>' : '') +
+            '<div style="display:flex;gap:8px;margin-top:14px;">' +
+              (showDiag ? '<button type="button" id="nyangForceReloadBtn" style="flex:1;border:none;background:#FFF2E8;color:#FF6F0F;border-radius:14px;padding:12px;font-size:13px;font-weight:800;cursor:pointer;">🔄 캐시 비우고 재시도</button>' : '') +
+              '<button type="button" id="nyangGuideOkBtn" style="flex:1;border:none;background:#191F28;color:#FFFFFF;border-radius:14px;padding:12px;font-size:13px;font-weight:800;cursor:pointer;">확인</button>' +
+            '</div>' +
+          '</div>';
+
+        overlay.addEventListener('click', function (ev) {
+          if (ev.target === overlay) closeInstallGuidePopup();
+        });
+        document.body.appendChild(overlay);
+
+        var closeX = document.getElementById('nyangGuideCloseX');
+        var okBtn = document.getElementById('nyangGuideOkBtn');
+        var reloadBtn = document.getElementById('nyangForceReloadBtn');
+        if (closeX) closeX.onclick = closeInstallGuidePopup;
+        if (okBtn) okBtn.onclick = closeInstallGuidePopup;
+        if (reloadBtn) {
+          reloadBtn.onclick = async function () {
+            reloadBtn.textContent = '초기화 중...';
+            try {
+              if ('caches' in window) {
+                var keys = await caches.keys();
+                await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              }
+              if ('serviceWorker' in navigator) {
+                var regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.map(function (r) { return r.unregister(); }));
+              }
+            } catch (e) {}
+            location.href = location.pathname + '?v=' + Date.now();
+          };
+        }
+
+        // 실시간 필수 파일 진단 (GitHub 누락 파일 즉시 확인)
+        if (showDiag) {
+          Promise.all([
+            checkFileOk('./manifest.json'),
+            checkFileOk('./icon-192.png'),
+            checkFileOk('./icon-512.png'),
+            checkFileOk('./sw.js')
+          ]).then(function (res) {
+            var box = document.getElementById('nyangPwaDiagBox');
+            if (!box) return;
+            var allOk = res[0] && res[1] && res[2] && res[3];
+            box.innerHTML =
+              '<div style="font-weight:800;margin-bottom:4px;color:' + (allOk ? '#059669' : '#E11D48') + ';">' +
+                (allOk ? '✅ 설치 파일 4개 모두 정상입니다!' : '❌ GitHub에 빠진 파일이 있습니다:') +
+              '</div>' +
+              '<div>' +
+                (res[0] ? '✅' : '❌') + ' manifest.json &nbsp; ' +
+                (res[3] ? '✅' : '❌') + ' sw.js<br/>' +
+                (res[1] ? '✅' : '❌') + ' icon-192.png &nbsp; ' +
+                (res[2] ? '✅' : '❌') + ' icon-512.png' +
+              '</div>' +
+              (allOk
+                ? '<div style="margin-top:6px;color:#4E5968;">💡 이미 설치됐거나 방금 취소한 경우 크롬 정책상 자동 팝업이 잠시 쉬어갑니다. <b>크롬 우측 상단(⋮) → [홈 화면에 추가] → [설치]</b>로 바로 설치하세요!</div>'
+                : '<div style="margin-top:6px;color:#E11D48;">위 ❌ 표시된 파일을 GitHub 저장소에 올린 뒤 2분 후 다시 시도해 주세요.</div>');
+          });
+        }
+      }
+
+      // 4. 핵심 원클릭 설치 실행 함수 (클릭 즉시 동기 실행 필수)
+      window.installNyangLogApp = function () {
+        if (window.isStandaloneApp()) {
+          showInstallGuidePopup('🐾 이미 앱으로 설치됨', '현재 홈 화면에 설치된 <b>냥로그 앱</b>으로 실행 중이에요!', false);
+          return;
+        }
+
+        // 크롬 원클릭 설치 팝업이 준비된 경우 → 터치 즉시 네이티브 설치창 띄우기!
+        var promptEvt = window.__NYANG_INSTALL_PROMPT__ || window.deferredInstallPrompt;
+        if (promptEvt && typeof promptEvt.prompt === 'function') {
+          try {
+            promptEvt.prompt();
+            if (promptEvt.userChoice && typeof promptEvt.userChoice.then === 'function') {
+              promptEvt.userChoice.then(function (choice) {
+                if (choice && choice.outcome === 'accepted') {
+                  window.__NYANG_INSTALL_PROMPT__ = null;
+                  window.deferredInstallPrompt = null;
+                  window.updateInstallButtonUI();
+                  showInstallGuidePopup('🎉 앱 설치 시작!', '잠시 후 스마트폰 <b>홈 화면에 냥로그 아이콘</b>이 추가됩니다!', false);
+                }
+              }).catch(function () {});
+            }
+            return;
+          } catch (err) {}
+        }
+
+        // 자동 팝업이 아직 준비되지 않은 환경별 맞춤 안내 + 실시간 파일 진단
+        var ua = navigator.userAgent || '';
+        var isIos = /iPhone|iPad|iPod/i.test(ua);
+        var isInApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line/i.test(ua);
+
+        if (isInApp) {
+          showInstallGuidePopup(
+            '🌐 크롬 / 사파리에서 열어주세요',
+            '카카오톡·네이버 같은 앱 내부 창에서는 보안상 홈 화면 설치가 막혀 있어요.<br/><br/><b>우측 상단(⋮) → [Chrome에서 열기]</b>를 누른 뒤 다운로드 버튼을 다시 눌러주세요!',
+            false
+          );
+        } else if (isIos) {
+          showInstallGuidePopup(
+            '🍎 아이폰 홈 화면에 추가하기',
+            '아이폰은 Safari 하단 <b>공유 버튼(⬆️)</b> → 아래로 내려 <b>[홈 화면에 추가]</b>를 누르면 정식 앱처럼 설치됩니다!',
+            false
+          );
+        } else {
+          showInstallGuidePopup(
+            '📲 크롬에서 홈 화면에 설치하기',
+            '크롬 주소창 우측 <b>점 3개(⋮) → [홈 화면에 추가] → [설치]</b>를 누르면 홈 화면에 바로 다운로드됩니다.',
+            true
+          );
+        }
+      };
+
+      // 기존 코드에서 다른 함수 이름으로 부르고 있어도 모두 정상 작동하도록 연결
+      window.triggerAppInstall = window.installNyangLogApp;
+      window.installApp = window.installNyangLogApp;
+      window.installPwaApp = window.installNyangLogApp;
+      window.triggerPwaInstall = window.installNyangLogApp;
+
+      // 5. 공유 모달의 '어플로 다운로드' 버튼 클릭을 확실히 가로채서 무반응 원천 차단
+      document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!btn) return;
+        if (btn.closest('#nyangInstallGuideOverlay')) return;
+        var text = (btn.textContent || '').replace(/\s+/g, ' ');
+        if (btn.closest('#bottomSheetPanel') && text.indexOf('어플로 다운로드') !== -1) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          window.installNyangLogApp();
+        }
       }, true);
     })();
   </script>
