@@ -887,6 +887,7 @@
       if (!fb.ready || !fb.db || !fb.mod) return;
       try {
         await fb.mod.setDoc(docRef(colName, id), { ...data, updatedAt: Date.now() }, { merge: true });
+        recordActivityLog('set', colName, id, data); //
       } catch (err) {
         console.warn('cloudSet fallback:', err);
         fb.status = 'error';
@@ -900,9 +901,505 @@
       if (!fb.ready || !fb.db || !fb.mod) return;
       try {
         await fb.mod.deleteDoc(docRef(colName, id));
+        recordActivityLog('delete', colName, id, null); // 
       } catch (err) {
         console.warn('cloudDelete fallback:', err);
       }
+          // ==================== 데이터 추가·수정·삭제 알림함(종 아이콘) & 변경 내용만 보기 v2 ====================
+    const NOTIFY_APP_ID = (typeof APP_ID !== 'undefined' ? APP_ID : (typeof appId !== 'undefined' ? appId : 'nyanglog-couple-app'));
+    const NOTIFY_COL_LABELS = {
+      cats: '반려동물',
+      schedules: '캘린더 일정',
+      medicals: '병원진료',
+      expenses: '가계부'
+    };
+    const NOTIFY_COL_TABS = {
+      cats: 'home',
+      schedules: 'calendar',
+      medicals: 'medical',
+      expenses: 'ledger'
+    };
+
+    // 기기 고유 ID (본인 기기에서 바꾼 내용은 중복 알림 방지)
+    let NOTIFY_DEVICE_ID = '';
+    try {
+      NOTIFY_DEVICE_ID = localStorage.getItem('nyanglog_device_id') || '';
+      if (!NOTIFY_DEVICE_ID) {
+        NOTIFY_DEVICE_ID = 'dev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        localStorage.setItem('nyanglog_device_id', NOTIFY_DEVICE_ID);
+      }
+    } catch (e) {
+      NOTIFY_DEVICE_ID = 'dev_' + Math.random().toString(36).slice(2, 10);
+    }
+
+    let cachedActivityLogs = [];
+    let currentInboxFilter = 'changed'; // 'changed' (변경된 내용만) | 'all' (전체 알림)
+    let highlightedLogId = null;
+
+    function nEsc(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function getLastSeenLogTs() {
+      try {
+        return Number(localStorage.getItem('nyanglog_last_seen_log_ts') || '0');
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function setLastSeenLogTs(ts) {
+      try {
+        localStorage.setItem('nyanglog_last_seen_log_ts', String(ts));
+      } catch (e) {}
+    }
+
+    function getActorDisplayName(authorKey) {
+      const me = (state && state.settings && state.settings.meName) || '창수';
+      const sp = (state && state.settings && state.settings.spouseName) || '연우';
+      let cur = authorKey;
+      if (!cur) {
+        try {
+          cur = (typeof currentAuthor !== 'undefined' && currentAuthor) || localStorage.getItem('nyanglog_author') || 'me';
+        } catch (e) {
+          cur = 'me';
+        }
+      }
+      return cur === 'spouse' ? sp : me;
+    }
+
+    function extractItemLabel(colName, item) {
+      if (!item) return '항목';
+      if (colName === 'cats') return item.name || '반려동물';
+      if (colName === 'schedules') return item.title || '일정';
+      if (colName === 'medicals') {
+        const parts = [item.hospital, item.purpose].filter(Boolean);
+        return parts.join(' · ') || '진료 기록';
+      }
+      if (colName === 'expenses') {
+        const amt = Number(item.amount) ? ` (${Number(item.amount).toLocaleString('ko-KR')}원)` : '';
+        return (item.item || item.category || '지출') + amt;
+      }
+      return '항목';
+    }
+
+    function formatFieldVal(key, val) {
+      if (val === undefined || val === null || val === '') return '없음';
+      if (key === 'done') return val ? '완료' : '미완료';
+      if (key === 'amount' || key === 'cost') return Number(val).toLocaleString('ko-KR') + '원';
+      if (key === 'weight') return val + 'kg';
+      if (key === 'payer' || key === 'author') return getActorDisplayName(val);
+      if (key === 'photo') return val ? '사진 등록됨' : '사진 없음';
+      if (Array.isArray(val)) return val.length + '마리';
+      const str = String(val).trim();
+      return str.length > 28 ? str.slice(0, 28) + '…' : str;
+    }
+
+    // 수정 시 정확히 어떤 필드가 바뀌었는지(이전 → 변경) 추출
+    function buildChangeDetails(mode, colName, prevItem, nextItem) {
+      const fieldMap = {
+        cats: [
+          ['name', '이름'], ['species', '동물 종류'], ['breed', '품종'],
+          ['birth', '생일'], ['weight', '몸무게'], ['gender', '성별'],
+          ['memo', '메모'], ['photo', '프로필 사진']
+        ],
+        schedules: [
+          ['title', '일정명'], ['date', '날짜'], ['time', '시간'],
+          ['done', '완료 상태'], ['memo', '메모']
+        ],
+        medicals: [
+          ['date', '진료일'], ['hospital', '병원'], ['purpose', '방문 목적'],
+          ['doctor', '담당의'], ['weight', '몸무게'], ['cost', '진료비'], ['diagnosis', '진단/메모']
+        ],
+        expenses: [
+          ['date', '날짜'], ['category', '카테고리'], ['item', '품명'],
+          ['amount', '금액'], ['payer', '결제자'], ['memo', '메모']
+        ]
+      };
+      const fields = fieldMap[colName] || [];
+      const details = [];
+
+      if (mode === 'edit' && prevItem && nextItem) {
+        fields.forEach(([key, label]) => {
+          const a = prevItem[key] ?? '';
+          const b = nextItem[key] ?? '';
+          if (String(a) !== String(b)) {
+            if (key === 'photo') {
+              details.push(b ? '프로필 사진 변경됨' : '프로필 사진 삭제됨');
+            } else {
+              details.push(`${label}: ${formatFieldVal(key, a)} → ${formatFieldVal(key, b)}`);
+            }
+          }
+        });
+        if (!details.length) details.push('세부 정보가 수정되었어요');
+      } else if (mode === 'add' && nextItem) {
+        if (nextItem.date) details.push(`날짜: ${nextItem.date}${nextItem.time ? ' ' + nextItem.time : ''}`);
+        if (nextItem.amount || nextItem.cost) details.push(`금액: ${Number(nextItem.amount || nextItem.cost).toLocaleString('ko-KR')}원`);
+        if (nextItem.weight) details.push(`몸무게: ${nextItem.weight}kg`);
+        if (nextItem.memo || nextItem.diagnosis) details.push(`메모: ${formatFieldVal('memo', nextItem.memo || nextItem.diagnosis)}`);
+      } else if (mode === 'delete' && prevItem) {
+        if (prevItem.date) details.push(`삭제된 날짜: ${prevItem.date}`);
+        if (prevItem.amount || prevItem.cost) details.push(`삭제된 금액: ${Number(prevItem.amount || prevItem.cost).toLocaleString('ko-KR')}원`);
+      }
+      return details.slice(0, 5);
+    }
+
+    // 버튼 클릭 직전 전체 항목 스냅샷 저장 (추가/수정/삭제 및 변경된 필드 정확히 비교)
+    const preActionSnapshot = { cats: {}, schedules: {}, medicals: {}, expenses: {} };
+    function capturePreActionSnapshot() {
+      if (typeof state === 'undefined' || !state) return;
+      ['cats', 'schedules', 'medicals', 'expenses'].forEach((col) => {
+        const list = Array.isArray(state[col]) ? state[col] : [];
+        const map = {};
+        list.forEach((item) => {
+          if (item && item.id) map[item.id] = { ...item };
+        });
+        preActionSnapshot[col] = map;
+      });
+    }
+    document.addEventListener('pointerdown', capturePreActionSnapshot, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') capturePreActionSnapshot();
+    }, true);
+
+    // 1) 데이터 변경 시 Firestore(activity_logs)에 변경 내역 저장
+    async function recordActivityLog(mode, colName, id, data) {
+      if (!db || !NOTIFY_COL_LABELS[colName]) return;
+      try {
+        const prevItem = (preActionSnapshot[colName] && preActionSnapshot[colName][id]) || null;
+        const action = mode === 'delete' ? 'delete' : (prevItem ? 'edit' : 'add');
+        const targetName = mode === 'delete'
+          ? extractItemLabel(colName, prevItem)
+          : extractItemLabel(colName, data);
+        const changes = buildChangeDetails(action, colName, prevItem, data);
+
+        // 스냅샷 최신화
+        if (mode === 'delete') {
+          if (preActionSnapshot[colName]) delete preActionSnapshot[colName][id];
+        } else if (preActionSnapshot[colName] && data) {
+          preActionSnapshot[colName][id] = { ...data };
+        }
+
+        const now = Date.now();
+        const logId = 'log_' + now + '_' + Math.random().toString(36).slice(2, 6);
+        const logData = {
+          id: logId,
+          action,
+          colName,
+          categoryLabel: NOTIFY_COL_LABELS[colName],
+          targetName,
+          changes,
+          actor: getActorDisplayName(),
+          deviceId: NOTIFY_DEVICE_ID,
+          createdAt: now
+        };
+        await setDoc(doc(db, 'artifacts', NOTIFY_APP_ID, 'public', 'data', 'activity_logs', logId), logData);
+      } catch (err) {
+        console.warn('알림 로그 저장 실패:', err);
+      }
+    }
+
+    function getActionMeta(action) {
+      if (action === 'add') return { verb: '추가했어요', badge: '추가', bg: '#ECFDF5', color: '#059669' };
+      if (action === 'delete') return { verb: '삭제했어요', badge: '삭제', bg: '#FFF1F2', color: '#E11D48' };
+      return { verb: '수정했어요', badge: '수정', bg: '#E8F3FF', color: '#3182F6' };
+    }
+
+    function formatLogTime(ts) {
+      const diffSec = Math.floor((Date.now() - ts) / 1000);
+      if (diffSec < 60) return '방금 전';
+      if (diffSec < 3600) return Math.floor(diffSec / 60) + '분 전';
+      const d = new Date(ts);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}/${dd} ${hh}:${mi}`;
+    }
+
+    function getUnreadChangeLogs() {
+      const lastSeenTs = getLastSeenLogTs();
+      return cachedActivityLogs.filter((l) => l.deviceId !== NOTIFY_DEVICE_ID && (l.createdAt || 0) > lastSeenTs);
+    }
+
+    // 2) 상단 종(🔔) 아이콘 자동 삽입 (모바일 헤더 + 데스크탑 상단/사이드바)
+    function injectNotificationBells() {
+      const bellSvg = `<svg style="width:18px;height:18px;" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/></svg>`;
+
+      // A. 모바일 상단 헤더 (공유/설정 버튼 왼쪽에 배치)
+      if (!document.getElementById('nyangMobileBellBtn')) {
+        const mobileHeaderBtn = document.querySelector('header button[onclick*="openShareModal"], header button[onclick*="openSettingsModal"]');
+        if (mobileHeaderBtn && mobileHeaderBtn.parentElement) {
+          const btn = document.createElement('button');
+          btn.id = 'nyangMobileBellBtn';
+          btn.type = 'button';
+          btn.setAttribute('aria-label', '알림함 열기');
+          btn.className = 'press-effect relative w-9 h-9 rounded-full bg-white border border-toss-border flex items-center justify-center text-toss-sub hover:text-toss-text shadow-sm shrink-0';
+          btn.innerHTML = bellSvg + `<span id="nyangMobileBellBadge" style="display:none;position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#FF6F0F;color:#FFFFFF;font-size:10px;font-weight:800;align-items:center;justify-content:center;border:2px solid #FFFFFF;">0</span>`;
+          btn.onclick = () => window.openNotificationInbox();
+          mobileHeaderBtn.parentElement.insertBefore(btn, mobileHeaderBtn);
+        }
+      }
+
+      // B. 데스크탑 상단 헤더 (#desktopTopHeader) 우측 버튼 영역
+      if (!document.getElementById('nyangDesktopBellBtn')) {
+        const deskHeader = document.getElementById('desktopTopHeader');
+        if (deskHeader) {
+          const btnGroup = deskHeader.querySelector('div:last-child');
+          if (btnGroup) {
+            const btn = document.createElement('button');
+            btn.id = 'nyangDesktopBellBtn';
+            btn.type = 'button';
+            btn.setAttribute('aria-label', '알림함 열기');
+            btn.className = 'press-effect relative w-10 h-10 rounded-2xl bg-white border border-toss-border flex items-center justify-center text-toss-text hover:bg-toss-bg shadow-sm shrink-0';
+            btn.innerHTML = bellSvg + `<span id="nyangDesktopBellBadge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#FF6F0F;color:#FFFFFF;font-size:10px;font-weight:800;align-items:center;justify-content:center;border:2px solid #FFFFFF;">0</span>`;
+            btn.onclick = () => window.openNotificationInbox();
+            btnGroup.insertBefore(btn, btnGroup.firstChild);
+          }
+        }
+      }
+
+      // C. 데스크탑 좌측 사이드바 빠른 도구 메뉴 (#desktopSidebar)
+      if (!document.getElementById('nyangSidebarBellBtn')) {
+        const sidebar = document.getElementById('desktopSidebar');
+        const sideShareBtn = sidebar && sidebar.querySelector('button[onclick*="openShareModal"]');
+        if (sideShareBtn && sideShareBtn.parentElement) {
+          const btn = document.createElement('button');
+          btn.id = 'nyangSidebarBellBtn';
+          btn.type = 'button';
+          btn.className = 'press-effect w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-[13px] font-semibold text-toss-body hover:bg-toss-bg text-left';
+          btn.innerHTML = `<span class="flex items-center gap-2.5"><span>🔔</span><span>알림함</span></span><span id="nyangSidebarBellBadge" style="display:none;padding:1px 7px;border-radius:999px;background:#FF6F0F;color:#FFFFFF;font-size:11px;font-weight:800;">0</span>`;
+          btn.onclick = () => window.openNotificationInbox();
+          sideShareBtn.parentElement.insertBefore(btn, sideShareBtn);
+        }
+      }
+
+      updateBellBadges();
+    }
+
+    function updateBellBadges() {
+      const unreadCount = getUnreadChangeLogs().length;
+      const text = unreadCount > 99 ? '99+' : String(unreadCount);
+      ['nyangMobileBellBadge', 'nyangDesktopBellBadge', 'nyangSidebarBellBadge'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (unreadCount > 0) {
+          el.textContent = text;
+          el.style.display = id === 'nyangSidebarBellBadge' ? 'inline-block' : 'flex';
+        } else {
+          el.style.display = 'none';
+        }
+      });
+    }
+
+    // 3) 실시간 상단 알림 배너 (누르면 알림함 '변경된 내용만'으로 즉시 이동!)
+    let liveBannerTimer = null;
+    function showLiveChangeBanner(log) {
+      const old = document.getElementById('nyangLiveNotifyBanner');
+      if (old) old.remove();
+
+      const meta = getActionMeta(log.action);
+      const firstChange = Array.isArray(log.changes) && log.changes.length ? log.changes[0] : log.targetName;
+
+      const el = document.createElement('div');
+      el.id = 'nyangLiveNotifyBanner';
+      el.style.cssText = 'position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:99995;width:calc(100% - 28px);max-width:430px;background:#FFFFFF;border:1.5px solid #FF6F0F;border-radius:20px;padding:14px 16px;box-shadow:0 12px 32px rgba(25,31,40,0.18);display:flex;align-items:center;gap:12px;cursor:pointer;font-family:Pretendard,-apple-system,sans-serif;';
+
+      el.innerHTML =
+        `<span style="padding:5px 9px;border-radius:10px;background:${meta.bg};color:${meta.color};font-size:11px;font-weight:800;flex-shrink:0;">${meta.badge}</span>` +
+        `<div style="flex:1;min-width:0;">` +
+          `<p style="margin:0;font-size:13px;font-weight:800;color:#191F28;line-height:1.35;">🔔 ${nEsc(log.actor)}님이 [${nEsc(log.categoryLabel)}] 내용을 ${meta.verb}</p>` +
+          `<p style="margin:3px 0 0;font-size:12px;font-weight:600;color:#4E5968;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${nEsc(firstChange)}</p>` +
+          `<p style="margin:3px 0 0;font-size:11px;font-weight:700;color:#FF6F0F;">눌러서 변경된 내용만 보기 →</p>` +
+        `</div>` +
+        `<button type="button" id="nyangLiveNotifyClose" style="border:none;background:#F2F4F6;color:#8B95A1;width:28px;height:28px;border-radius:50%;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0;">✕</button>`;
+
+      // 배너 클릭 시 → 알림함('변경된 내용만' 탭)으로 바로 이동
+      el.addEventListener('click', () => {
+        el.remove();
+        window.openNotificationInbox('changed', log.id);
+      });
+
+      document.body.appendChild(el);
+      const closeBtn = document.getElementById('nyangLiveNotifyClose');
+      if (closeBtn) {
+        closeBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          el.remove();
+        };
+      }
+
+      clearTimeout(liveBannerTimer);
+      liveBannerTimer = setTimeout(() => {
+        if (el && el.parentNode) el.remove();
+      }, 7000);
+    }
+
+    // 4) 알림함 모달 열기 ('변경된 내용만' / '전체 알림' 전환 지원)
+    window.openNotificationInbox = function (mode, focusLogId = null) {
+      const unreadLogs = getUnreadChangeLogs();
+      currentInboxFilter = mode || (unreadLogs.length > 0 ? 'changed' : 'all');
+      highlightedLogId = focusLogId || null;
+      renderNotificationInbox();
+    };
+
+    window.switchInboxFilter = function (mode) {
+      currentInboxFilter = mode === 'all' ? 'all' : 'changed';
+      renderNotificationInbox();
+    };
+
+    window.markAllNotificationsRead = function () {
+      setLastSeenLogTs(Date.now());
+      highlightedLogId = null;
+      updateBellBadges();
+      const overlay = document.getElementById('nyangInboxOverlay');
+      if (overlay) overlay.remove();
+      if (typeof window.showToast === 'function') {
+        window.showToast('모든 알림을 읽음 처리했어요!');
+      }
+    };
+
+    window.jumpFromNotification = function (colName) {
+      const overlay = document.getElementById('nyangInboxOverlay');
+      if (overlay) overlay.remove();
+      const targetTab = NOTIFY_COL_TABS[colName];
+      if (targetTab && typeof window.switchTab === 'function') {
+        window.switchTab(targetTab);
+      }
+    };
+
+    function renderNotificationInbox() {
+      const old = document.getElementById('nyangInboxOverlay');
+      if (old) old.remove();
+
+      const unreadLogs = getUnreadChangeLogs();
+      const allOtherLogs = cachedActivityLogs.filter((l) => l.deviceId !== NOTIFY_DEVICE_ID);
+      const targetLogs = currentInboxFilter === 'changed' ? unreadLogs : allOtherLogs;
+
+      const overlay = document.createElement('div');
+      overlay.id = 'nyangInboxOverlay';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(25,31,40,0.52);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:18px;';
+
+      const rowsHtml = targetLogs.length ? targetLogs.slice(0, 30).map((log) => {
+        const meta = getActionMeta(log.action);
+        const isHighlight = highlightedLogId && log.id === highlightedLogId;
+        const changesArr = Array.isArray(log.changes) ? log.changes : [];
+        const changesHtml = changesArr.length
+          ? `<div style="margin-top:6px;padding:7px 9px;border-radius:10px;background:#FFFFFF;border:1px solid #E5E8EB;display:flex;flex-direction:column;gap:3px;">` +
+              changesArr.map((line) => `<span style="font-size:11.5px;font-weight:700;color:#333D4B;line-height:1.4;">• ${nEsc(line)}</span>`).join('') +
+            `</div>`
+          : '';
+
+        return `
+          <div onclick="window.jumpFromNotification('${nEsc(log.colName)}')"
+               style="cursor:pointer;display:flex;align-items:flex-start;gap:10px;padding:12px;border-radius:16px;background:${isHighlight ? '#FFF2E8' : '#F2F4F6'};border:${isHighlight ? '1.5px solid #FF6F0F' : '1px solid transparent'};">
+            <span style="padding:4px 8px;border-radius:8px;background:${meta.bg};color:${meta.color};font-size:11px;font-weight:800;flex-shrink:0;margin-top:1px;">${meta.badge}</span>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                <p style="margin:0;font-size:13px;font-weight:800;color:#191F28;line-height:1.35;">${nEsc(log.actor)}님 · ${nEsc(log.categoryLabel)}</p>
+                <span style="font-size:11px;font-weight:600;color:#8B95A1;flex-shrink:0;">${formatLogTime(log.createdAt)}</span>
+              </div>
+              <p style="margin:3px 0 0;font-size:12.5px;font-weight:700;color:#333D4B;word-break:break-word;">${nEsc(log.targetName)}</p>
+              ${changesHtml}
+            </div>
+          </div>`;
+      }).join('') : `
+        <div style="padding:36px 16px;text-align:center;background:#F2F4F6;border-radius:18px;">
+          <p style="margin:0;font-size:14px;font-weight:800;color:#4E5968;">${currentInboxFilter === 'changed' ? '새로 변경된 내용이 없어요 🎉' : '최근 7일간 도착한 알림이 없어요'}</p>
+          <p style="margin:6px 0 0;font-size:12px;font-weight:600;color:#8B95A1;">다른 기기에서 추가·수정·삭제하면 여기에 표시돼요</p>
+        </div>`;
+
+      overlay.innerHTML =
+        `<div style="width:100%;max-width:400px;background:#FFFFFF;border-radius:26px;padding:20px;box-shadow:0 18px 44px rgba(0,0,0,0.22);font-family:Pretendard,-apple-system,sans-serif;">` +
+          `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">` +
+            `<h3 style="margin:0;font-size:18px;font-weight:800;color:#191F28;">🔔 알림함</h3>` +
+            `<button type="button" id="nyangInboxCloseBtn" style="border:none;background:#F2F4F6;color:#4E5968;border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;">닫기</button>` +
+          `</div>` +
+          `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#F2F4F6;padding:4px;border-radius:14px;margin-bottom:12px;">` +
+            `<button type="button" onclick="window.switchInboxFilter('changed')" style="border:none;border-radius:10px;padding:8px 6px;font-size:12.5px;font-weight:800;cursor:pointer;background:${currentInboxFilter === 'changed' ? '#FFFFFF' : 'transparent'};color:${currentInboxFilter === 'changed' ? '#FF6F0F' : '#8B95A1'};box-shadow:${currentInboxFilter === 'changed' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none'};">변경된 내용만 (${unreadLogs.length})</button>` +
+            `<button type="button" onclick="window.switchInboxFilter('all')" style="border:none;border-radius:10px;padding:8px 6px;font-size:12.5px;font-weight:800;cursor:pointer;background:${currentInboxFilter === 'all' ? '#FFFFFF' : 'transparent'};color:${currentInboxFilter === 'all' ? '#191F28' : '#8B95A1'};box-shadow:${currentInboxFilter === 'all' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none'};">전체 알림 (${allOtherLogs.length})</button>` +
+          `</div>` +
+          `<div style="display:flex;flex-direction:column;gap:8px;max-height:54vh;overflow-y:auto;">${rowsHtml}</div>` +
+          `<div style="display:flex;gap:8px;margin-top:14px;">` +
+            (unreadLogs.length > 0
+              ? `<button type="button" onclick="window.markAllNotificationsRead()" style="flex:1;border:none;background:#FF6F0F;color:#FFFFFF;border-radius:14px;padding:12px;font-size:13.5px;font-weight:800;cursor:pointer;">모두 읽음 처리 (${unreadLogs.length}건)</button>`
+              : `<button type="button" id="nyangInboxOkBtn" style="flex:1;border:none;background:#191F28;color:#FFFFFF;border-radius:14px;padding:12px;font-size:13.5px;font-weight:800;cursor:pointer;">확인</button>`) +
+          `</div>` +
+        `</div>`;
+
+      document.body.appendChild(overlay);
+      const closeOverlay = () => overlay.remove();
+      const closeBtn = document.getElementById('nyangInboxCloseBtn');
+      const okBtn = document.getElementById('nyangInboxOkBtn');
+      if (closeBtn) closeBtn.onclick = closeOverlay;
+      if (okBtn) okBtn.onclick = closeOverlay;
+      overlay.addEventListener('click', (ev) => {
+        if (ev.target === overlay) closeOverlay();
+      });
+    }
+
+    // 5) Firestore 실시간 구독 시작 & 종 아이콘 자동 장착
+    let activityUnsub = null;
+    function startActivityLogWatcher() {
+      injectNotificationBells();
+      if (activityUnsub) return;
+      if (typeof db === 'undefined' || !db) {
+        setTimeout(startActivityLogWatcher, 800);
+        return;
+      }
+
+      if (!getLastSeenLogTs()) {
+        setLastSeenLogTs(Date.now());
+      }
+
+      let isFirstSnapshot = true;
+      const shownLogIds = new Set();
+      const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
+      activityUnsub = onSnapshot(
+        collection(db, 'artifacts', NOTIFY_APP_ID, 'public', 'data', 'activity_logs'),
+        (snap) => {
+          const allLogs = [];
+          snap.forEach((d) => {
+            const val = d.data();
+            if (val && val.createdAt && val.createdAt >= sevenDaysAgo) {
+              allLogs.push(val);
+            }
+          });
+          allLogs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          cachedActivityLogs = allLogs;
+
+          injectNotificationBells();
+          updateBellBadges();
+
+          if (isFirstSnapshot) {
+            isFirstSnapshot = false;
+            allLogs.forEach((l) => shownLogIds.add(l.id));
+            // 앱을 다시 열었을 때 읽지 않은 변경이 있으면 '변경된 내용만' 알림함 자동 오픈
+            if (getUnreadChangeLogs().length > 0) {
+              window.openNotificationInbox('changed');
+            }
+            return;
+          }
+
+          // 앱이 켜진 상태에서 새로 들어온 다른 기기의 변경 감지
+          const fresh = allLogs.filter((l) => l.deviceId !== NOTIFY_DEVICE_ID && !shownLogIds.has(l.id));
+          fresh.forEach((l) => shownLogIds.add(l.id));
+          if (fresh.length > 0) {
+            showLiveChangeBanner(fresh[0]);
+            updateBellBadges();
+          }
+        },
+        () => {}
+      );
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', injectNotificationBells);
+    } else {
+      injectNotificationBells();
+    }
+    startActivityLogWatcher();
     }
 
     function explainFbError(err) {
